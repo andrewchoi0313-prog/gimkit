@@ -21,6 +21,8 @@
   let lastSnapTime = 0;
   let draftTimer = 0;
   let stateTimer = 0;
+  let touched = false; // edited or opened something since the page loaded
+  let keepDraft = true; // false while the song is the untouched starter song
 
   // Playback
   let playing = false;
@@ -110,6 +112,8 @@
 
   function afterEdit() {
     dirty = true;
+    touched = true;
+    keepDraft = true;
     updateSaveState();
     queueDraft();
     if (playing) core.studioMixer().apply(song);
@@ -149,7 +153,7 @@
 
   function saveDraftNow() {
     clearTimeout(draftTimer);
-    store.saveDraft({ song, savedId, dirty });
+    if (keepDraft) store.saveDraft({ song, savedId, dirty });
   }
 
   // ---- Rendering ----------------------------------------------------------
@@ -595,7 +599,7 @@
     const demos = document.createElement('optgroup');
     demos.label = 'Demos';
     T.demos.DEMOS.forEach((d, i) => demos.appendChild(option('demo:' + i, d.name)));
-    const items = [first, option('new', 'New empty song'), demos];
+    const items = [first, option('new', 'New empty song'), option('code', 'Paste a song code…'), demos];
     const songs = store.loadSongs();
     if (songs.length) {
       const mine = document.createElement('optgroup');
@@ -607,11 +611,20 @@
     sel.value = '';
   }
 
-  function confirmDiscard() {
-    return !dirty || window.confirm('“' + song.name + '” has unsaved changes. Open another song anyway?');
+  async function confirmDiscard() {
+    if (!dirty) return true;
+    return !!(await core.ask({
+      title: 'Open another song?',
+      text: '“' + song.name + '” has changes you haven\'t saved. They\'ll be lost.',
+      ok: 'Open anyway',
+      cancel: 'Keep editing',
+      danger: true,
+    }));
   }
 
-  function loadSong(raw, id, isDirty) {
+  // quiet: don't store it as the draft (the starter song on a first visit
+  // isn't work worth keeping, and mustn't replace work from another device).
+  function loadSong(raw, id, isDirty, quiet) {
     song = M.normalizeSong(raw);
     delete song.id;
     delete song.savedAt;
@@ -621,23 +634,40 @@
     redoStack.length = 0;
     lastSnapKey = null;
     render(true);
-    saveDraftNow();
+    keepDraft = !quiet;
+    if (quiet) clearTimeout(draftTimer);
+    else saveDraftNow();
     if (playing) core.studioMixer().apply(song);
   }
 
-  function openSong(id) {
+  async function openSong(id) {
     const stored = store.getSong(id);
     if (!stored) return false;
     if (savedId === id && !dirty) return true;
-    if (!confirmDiscard()) return false;
+    if (!(await confirmDiscard())) return false;
     loadSong(stored, id, false);
+    touched = true;
     return true;
   }
 
-  function openDemo(index) {
-    if (!T.demos.DEMOS[index] || !confirmDiscard()) return false;
+  async function openDemo(index) {
+    if (!T.demos.DEMOS[index] || !(await confirmDiscard())) return false;
     loadSong(T.demos.DEMOS[index], null, false);
+    touched = true;
     return true;
+  }
+
+  // Asks for a song code (or a share link) and opens the song in it.
+  async function openCode() {
+    const text = await core.ask({
+      title: 'Open a song code',
+      text: 'Paste a song code someone sent you' + (core.EMBEDDED ? '.' : ', or a Tune Lab song link.'),
+      ok: 'Open',
+      input: { label: 'Song code', placeholder: 'Paste it here' },
+      check: (v) => (!v.trim() ? 'Paste a code first.' : M.songFromText(v) ? '' : 'That isn\'t a Tune Lab song code. Check that you copied all of it.'),
+    });
+    if (text == null) return false;
+    return openShared({ song: M.songFromText(text) });
   }
 
   function save() {
@@ -647,6 +677,7 @@
       const stored = store.saveSong(Object.assign(M.cloneSong(song), { id: savedId || undefined }));
       savedId = stored.id;
       dirty = false;
+      keepDraft = true;
       saveDraftNow();
       fillPicker();
       showState('Saved to your library');
@@ -658,29 +689,42 @@
     }
   }
 
-  async function exportWav() {
+  async function exportAudio() {
     const btn = $('export-btn');
+    const kind = core.audioFormat().toUpperCase();
     btn.disabled = true;
-    showState('Making the WAV file…', true);
+    showState('Making the ' + kind + ' file…', true);
+    let blob;
     try {
-      const blob = await S.renderWav(song);
-      core.download(blob, core.safeFileName(song.name) + '.wav');
-      showState('WAV downloaded');
+      blob = await core.renderAudio(M.cloneSong(song));
     } catch (err) {
-      showState('Couldn\'t make the WAV file in this browser.');
-    } finally {
       btn.disabled = false;
+      showState('Couldn\'t make the ' + kind + ' file in this browser.');
+      return;
     }
+    showState(core.EMBEDDED ? 'Your ' + kind + ' is ready. Confirm the download.' : 'Downloading…', true);
+    const problem = await core.saveFile(blob, core.safeFileName(song.name) + '.' + core.audioFormat());
+    btn.disabled = false;
+    showState(problem || kind + ' downloaded');
   }
 
-  function shareLink() {
-    const url = location.href.split('#')[0] + '#song=' + M.encodeSong(song);
-    const done = () => showState('Link copied. Anyone with it can open this song.');
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(url).then(done, () => window.prompt('Copy this link:', url));
-    } else {
-      window.prompt('Copy this link:', url);
+  // On the web, a link that opens the song. In an artifact, links can't
+  // carry a song, so it's a code to paste into "Paste a song code".
+  async function share() {
+    const code = M.encodeSong(song);
+    const text = core.EMBEDDED ? code : location.href.split('#')[0] + '#song=' + code;
+    const what = core.EMBEDDED ? 'Code' : 'Link';
+    if (await core.copyText(text)) {
+      showState(what + ' copied. ' + (core.EMBEDDED ? 'Paste it into “Paste a song code” to open the song.' : 'Anyone with it can open this song.'));
+      return;
     }
+    await core.ask({
+      title: 'Copy this ' + what.toLowerCase(),
+      text: core.EMBEDDED ? 'Anyone can open the song by pasting this code into “Paste a song code”.' : 'Anyone with this link can open the song.',
+      input: { value: text, readOnly: true, label: what },
+      ok: 'Done',
+      cancel: false,
+    });
   }
 
   function addToPlayer() {
@@ -696,17 +740,22 @@
   function songFromHash() {
     const m = /[#&]song=([^&]+)/.exec(location.hash);
     if (!m) return null;
-    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+    } catch (err) {
+      // the address keeps the code; that's fine
+    }
     return { song: M.decodeSong(m[1]) };
   }
 
-  function openShared(shared) {
+  async function openShared(shared) {
     if (!shared.song) {
       showState('That song link is broken or incomplete.', true);
       return false;
     }
-    if (!confirmDiscard()) return false;
+    if (!(await confirmDiscard())) return false;
     loadSong(shared.song, null, true);
+    touched = true;
     showState('Opened a shared song. Save it to keep it.', true);
     return true;
   }
@@ -762,19 +811,23 @@
     }
     $('melody-echo').addEventListener('input', (e) => edit('echo', (s) => { s.melody.echo = e.target.value / 100; }));
 
-    $('song-picker').addEventListener('change', (e) => {
+    $('song-picker').addEventListener('change', async (e) => {
       const v = e.target.value;
       e.target.value = '';
-      if (!v || !confirmDiscard()) return;
-      if (v === 'new') loadSong(M.createSong({ bpm: song.bpm, key: song.key, scale: song.scale }), null, false);
-      else if (v.startsWith('demo:')) loadSong(T.demos.DEMOS[Number(v.slice(5))], null, false);
-      else if (v.startsWith('song:')) loadSong(store.getSong(v.slice(5)), v.slice(5), false);
+      if (!v) return;
+      if (v === 'code') return openCode();
+      if (v.startsWith('song:')) return openSong(v.slice(5));
+      if (v.startsWith('demo:')) return openDemo(Number(v.slice(5)));
+      if (v === 'new' && (await confirmDiscard())) {
+        loadSong(M.createSong({ bpm: song.bpm, key: song.key, scale: song.scale }), null, false);
+        touched = true;
+      }
     });
     $('save-btn').addEventListener('click', save);
     $('undo-btn').addEventListener('click', undo);
     $('redo-btn').addEventListener('click', redo);
-    $('share-btn').addEventListener('click', shareLink);
-    $('export-btn').addEventListener('click', exportWav);
+    $('share-btn').addEventListener('click', share);
+    $('export-btn').addEventListener('click', exportAudio);
     $('to-player-btn').addEventListener('click', addToPlayer);
     $('rec-btn').addEventListener('click', () => setRecording(!recording));
 
@@ -812,6 +865,13 @@
     });
     core.on('tab', (name) => {
       if (name !== 'studio') releaseAll();
+    });
+    // Newer work from another device arrived. Use it unless something was
+    // already changed here.
+    core.on('cloud-draft', (d) => {
+      if (touched) return;
+      loadSong(d.song, d.savedId, d.dirty);
+      showState('Picked up where you left off', false);
     });
   }
 
@@ -864,14 +924,14 @@
     } else if (draft && draft.song) {
       loadSong(draft.song, typeof draft.savedId === 'string' ? draft.savedId : null, !!draft.dirty);
     } else {
-      loadSong(T.demos.DEMOS[0], null, false);
+      loadSong(T.demos.DEMOS[0], null, false, true);
     }
     if (shared && !shared.song) showState('That song link is broken or incomplete.', true);
 
     // A share link pasted into this tab only changes the hash.
-    window.addEventListener('hashchange', () => {
+    window.addEventListener('hashchange', async () => {
       const next = songFromHash();
-      if (next && openShared(next)) core.showTab('studio');
+      if (next && (await openShared(next))) core.showTab('studio');
     });
     return { opened };
   }

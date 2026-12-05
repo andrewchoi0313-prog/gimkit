@@ -1,9 +1,15 @@
 // Shared pieces for the Studio and the Player: one audio context, the
-// Studio's mixer, a tiny event bus, tabs, and generated cover art.
+// Studio's mixer, a tiny event bus, tabs, generated cover art, dialogs,
+// and saving files.
 (function (exports) {
   'use strict';
 
   const M = window.TuneLab.music;
+  // True inside a Claude artifact, which runs in a sandboxed frame: no
+  // pop-ups or <a download>, no other sites' players, and capabilities
+  // (file downloads, private storage) through window.claude.use.
+  const EMBEDDED = !!(window.claude && typeof window.claude.use === 'function');
+  document.documentElement.classList.toggle('embedded', EMBEDDED);
   let ctx = null;
   let mixer = null;
   const listeners = {};
@@ -148,15 +154,176 @@
     return url;
   }
 
-  function download(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  // ---- Files ----------------------------------------------------------------
+
+  const scripts = new Map();
+
+  // Loads a script once; resolves when it has run.
+  function loadScript(src) {
+    if (!scripts.has(src)) {
+      scripts.set(src, new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = src;
+        el.async = true;
+        el.onload = () => resolve();
+        el.onerror = () => {
+          scripts.delete(src);
+          el.remove();
+          reject(new Error('Couldn\'t load ' + src));
+        };
+        document.head.appendChild(el);
+      }));
+    }
+    return scripts.get(src);
+  }
+
+  let downloadsReady = null;
+
+  // The artifact's downloads capability, or null where files can't be saved.
+  function downloads() {
+    if (!EMBEDDED) return Promise.resolve(null);
+    if (!downloadsReady) downloadsReady = Promise.resolve().then(() => window.claude.use('downloads')).catch(() => null);
+    return downloadsReady;
+  }
+
+  // The format Studio songs are saved in. Artifacts can't save WAV files.
+  function audioFormat() {
+    return EMBEDDED ? 'mp3' : 'wav';
+  }
+
+  function renderAudio(song) {
+    return EMBEDDED ? window.TuneLab.synth.renderMp3(song) : window.TuneLab.synth.renderWav(song);
+  }
+
+  const SAVE_ERRORS = {
+    declined: 'Download cancelled.',
+    rate_limited: 'Another download is waiting for an answer. Try again in a moment.',
+    rejected_extension: 'This kind of file can\'t be downloaded here.',
+    extension_not_enabled: 'This kind of file can\'t be downloaded here.',
+    too_large: 'That file is too big to download here.',
+    host_unavailable: 'This app can\'t save files. Open Tune Lab in a web browser to download it.',
+  };
+
+  // Offers a file to the person. Resolves to null when it was saved, or to
+  // a sentence saying why it wasn't.
+  async function saveFile(blob, filename) {
+    if (!EMBEDDED) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      return null;
+    }
+    const dl = await downloads();
+    if (!dl) return 'Downloads aren\'t available here.';
+    try {
+      await dl.save({ filename, data: blob });
+      return null;
+    } catch (err) {
+      return SAVE_ERRORS[err && err.code] || 'Downloads aren\'t available here.';
+    }
+  }
+
+  // Copies text; call from a click. Resolves true when it worked.
+  function copyText(text) {
+    if (!navigator.clipboard || !window.isSecureContext) return Promise.resolve(false);
+    return navigator.clipboard.writeText(text).then(() => true, () => false);
+  }
+
+  // ---- Dialogs ----------------------------------------------------------------
+
+  let closeAsk = null;
+
+  // An in-page stand-in for confirm() and prompt(), which artifacts block.
+  // opts: { title, text, ok, cancel (false hides it), danger,
+  //         input: { value, label, placeholder, maxLength, readOnly },
+  //         check(value) -> error text or '' }
+  // Resolves to true (or the typed text, with input) or null when cancelled.
+  function ask(opts) {
+    const $ = (id) => document.getElementById(id);
+    const dlg = $('ask');
+    const input = $('ask-input');
+    const ok = $('ask-ok');
+    const cancel = $('ask-cancel');
+    const error = $('ask-error');
+    if (closeAsk) closeAsk(null);
+    return new Promise((resolve) => {
+      const back = document.activeElement;
+      $('ask-title').textContent = opts.title || '';
+      $('ask-text').textContent = opts.text || '';
+      $('ask-text').hidden = !opts.text;
+      $('ask-field').hidden = !opts.input;
+      const field = opts.input || {};
+      input.value = field.value || '';
+      input.placeholder = field.placeholder || '';
+      input.readOnly = !!field.readOnly;
+      input.maxLength = field.maxLength || 2000;
+      $('ask-label').textContent = field.label || opts.title || '';
+      ok.textContent = opts.ok || 'OK';
+      ok.classList.toggle('danger', !!opts.danger);
+      cancel.textContent = opts.cancel || 'Cancel';
+      cancel.hidden = opts.cancel === false;
+      error.hidden = true;
+
+      const finish = (value) => {
+        closeAsk = null;
+        ok.onclick = cancel.onclick = dlg.onkeydown = dlg.oncancel = dlg.onclick = null;
+        if (dlg.open) {
+          if (dlg.close) dlg.close();
+          else dlg.removeAttribute('open');
+        }
+        document.body.classList.remove('asking');
+        if (back && back.focus && document.contains(back)) back.focus({ preventScroll: true });
+        resolve(value);
+      };
+      const accept = () => {
+        if (!opts.input) return finish(true);
+        const problem = opts.check ? opts.check(input.value) : '';
+        if (problem) {
+          error.textContent = problem;
+          error.hidden = false;
+          input.focus();
+          return;
+        }
+        finish(input.value);
+      };
+      closeAsk = finish;
+      ok.onclick = accept;
+      cancel.onclick = () => finish(null);
+      dlg.oncancel = (e) => {
+        e.preventDefault();
+        finish(null);
+      };
+      dlg.onclick = (e) => {
+        if (e.target === dlg) finish(null); // the backdrop
+      };
+      dlg.onkeydown = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(null);
+        } else if (e.key === 'Enter' && e.target === input) {
+          e.preventDefault();
+          accept();
+        }
+      };
+      if (dlg.showModal) {
+        dlg.showModal();
+      } else {
+        dlg.classList.add('fallback');
+        dlg.setAttribute('open', '');
+      }
+      document.body.classList.add('asking');
+      if (opts.input) {
+        input.focus();
+        input.select();
+      } else {
+        (cancel.hidden ? ok : opts.danger ? cancel : ok).focus();
+      }
+    });
   }
 
   function safeFileName(name) {
@@ -164,6 +331,7 @@
   }
 
   Object.assign(exports, {
+    EMBEDDED,
     audio,
     studioMixer,
     on,
@@ -173,7 +341,13 @@
     typingInto,
     songArt,
     recordArt,
-    download,
+    loadScript,
+    downloads,
+    audioFormat,
+    renderAudio,
+    saveFile,
+    copyText,
+    ask,
     safeFileName,
   });
 })((window.TuneLab = window.TuneLab || {}).core = {});

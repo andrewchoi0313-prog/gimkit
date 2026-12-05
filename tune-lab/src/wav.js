@@ -56,5 +56,15 @@
     return Math.min(frames, Math.max(minFrames || 0, last));
   }
 
-  Object.assign(exports, { encodeWav, trimmedLength });
+  // Float samples (-1..1) to 16-bit integers, as MP3 encoders want them.
+  function toInt16(samples) {
+    const out = new Int16Array(samples.length);
+    for (let i = 0; i < samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i] || 0));
+      out[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
+    }
+    return out;
+  }
+
+  Object.assign(exports, { encodeWav, trimmedLength, toInt16 });
 })(typeof module !== 'undefined' ? module.exports : ((window.TuneLab = window.TuneLab || {}).wav = {}));

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { encodeWav, trimmedLength } = require('../src/wav.js');
+const { encodeWav, trimmedLength, toInt16 } = require('../src/wav.js');
 const M = require('../src/music.js');
 const { DEMOS } = require('../src/demos.js');
 
@@ -47,4 +47,9 @@ test('every demo song is valid and uses only notes the grid shows', () => {
       });
     }
   }
+});
+
+test('toInt16 scales and clips samples', () => {
+  const out = toInt16(new Float32Array([0, 1, -1, 0.5, 2, -3, NaN]));
+  assert.deepEqual([...out], [0, 32767, -32768, 16384, 32767, -32768, 0]);
 });

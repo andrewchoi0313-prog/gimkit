@@ -64,8 +64,8 @@
               <button id="save-btn" class="btn primary">Save</button>
               <button id="undo-btn" class="icon-btn" aria-label="Undo" title="Undo (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
               <button id="redo-btn" class="icon-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg><use href="#i-redo"/></svg></button>
-              <button id="share-btn" class="btn"><svg><use href="#i-link"/></svg>Copy link</button>
-              <button id="export-btn" class="btn"><svg><use href="#i-download"/></svg>WAV</button>
+              <button id="share-btn" class="btn"><svg><use href="#i-link"/></svg><span class="only-site">Copy link</span><span class="only-embedded">Copy code</span></button>
+              <button id="export-btn" class="btn" title="Download as an audio file"><svg><use href="#i-download"/></svg><span class="only-site">WAV</span><span class="only-embedded">MP3</span></button>
               <button id="to-player-btn" class="btn"><svg><use href="#i-play"/></svg>Add to Player</button>
             </div>
           </div>
@@ -104,7 +104,7 @@
               <input id="reverb" type="range" min="0" max="100" step="1">
             </div>
             <div class="field">
-              <label for="loops" title="How many times the loop repeats in the Player and in WAV files">Repeats</label>
+              <label for="loops" title="How many times the loop repeats in the Player and in downloads">Repeats</label>
               <select id="loops"></select>
             </div>
           </div>
@@ -186,6 +186,7 @@
             <h2 id="now-title" class="now-title">Pick a song</h2>
             <p id="now-sub" class="now-sub">Choose something from your library, or add a song.</p>
           </div>
+          <a id="open-link" class="btn open-link" target="_blank" rel="noopener noreferrer" hidden><svg aria-hidden="true"><use href="#i-external"/></svg><span id="open-link-text">Open link</span></a>
           <canvas id="viz" class="viz" aria-hidden="true"></canvas>
           <div class="seek">
             <span id="time-cur" class="time">0:00</span>
@@ -219,9 +220,10 @@
               <label for="link-input">Or paste a link</label>
               <div class="link-row">
                 <input id="link-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://suno.com/song/…">
-                <button class="btn primary" type="submit">Add</button>
+                <button id="link-add" class="btn primary" type="button">Add</button>
               </div>
-              <p class="hint">Works with Suno song links, YouTube, SoundCloud, Dropbox, Google Drive, and direct links to audio files.</p>
+              <p class="hint only-site">Works with Suno song links, YouTube, SoundCloud, Dropbox, Google Drive, and direct links to audio files.</p>
+              <p class="hint only-embedded">Links are kept in your library and open on their own site, because other sites' players can't run inside this page. To play a Suno song here, download it from Suno and add the file above.</p>
               <p id="link-error" class="error" role="alert" hidden></p>
             </form>
           </section>
@@ -246,8 +248,22 @@
   </main>
 
   <footer class="foot">
-    <p>Everything you make and add stays in this browser. Nothing is uploaded anywhere.</p>
+    <p id="foot-note">Everything you make and add stays in this browser. Nothing is uploaded anywhere.</p>
   </footer>
+
+  <dialog id="ask" class="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
+    <h2 id="ask-title" class="ask-title"></h2>
+    <p id="ask-text" class="ask-text"></p>
+    <label id="ask-field" class="ask-field" hidden>
+      <span id="ask-label" class="sr-only"></span>
+      <input id="ask-input" type="text" autocomplete="off" spellcheck="false">
+    </label>
+    <p id="ask-error" class="error" role="alert" hidden></p>
+    <div class="ask-actions">
+      <button id="ask-cancel" class="btn" type="button">Cancel</button>
+      <button id="ask-ok" class="btn primary" type="button">OK</button>
+    </div>
+  </dialog>
 
   <script src="src/music.js"></script>
   <script src="src/links.js"></script>

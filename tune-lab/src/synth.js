@@ -327,8 +327,8 @@
     return ctx.startRendering();
   }
 
-  // Renders `song` to a WAV Blob, with trailing silence trimmed.
-  async function renderWav(song) {
+  // Renders `song` with trailing silence trimmed: { channels, sampleRate }.
+  async function renderTrimmed(song) {
     const buffer = await renderSong(song);
     const channels = [buffer.getChannelData(0), buffer.getChannelData(1)];
     const keep = window.TuneLab.wav.trimmedLength(channels, Math.ceil(M.songDuration(song) * buffer.sampleRate));
@@ -338,7 +338,40 @@
       for (let i = 0; i < fade; i++) out[keep - 1 - i] *= i / fade;
       return out;
     });
-    return new Blob([window.TuneLab.wav.encodeWav(trimmed, buffer.sampleRate)], { type: 'audio/wav' });
+    return { channels: trimmed, sampleRate: buffer.sampleRate };
+  }
+
+  // Renders `song` to a WAV Blob.
+  async function renderWav(song) {
+    const { channels, sampleRate } = await renderTrimmed(song);
+    return new Blob([window.TuneLab.wav.encodeWav(channels, sampleRate)], { type: 'audio/wav' });
+  }
+
+  const LAME_URL = 'https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js';
+
+  // Renders `song` to an MP3 Blob (192 kbps stereo). The encoder library
+  // loads the first time. It runs in short slices so the page stays responsive.
+  async function renderMp3(song) {
+    const [{ channels, sampleRate }] = await Promise.all([renderTrimmed(song), window.TuneLab.core.loadScript(LAME_URL)]);
+    if (!window.lamejs || !window.lamejs.Mp3Encoder) throw new Error('The MP3 encoder didn\'t load.');
+    const wav = window.TuneLab.wav;
+    const left = wav.toInt16(channels[0]);
+    const right = wav.toInt16(channels[1]);
+    const encoder = new window.lamejs.Mp3Encoder(2, sampleRate, 192);
+    const parts = [];
+    const CHUNK = 1152;
+    let sliceStart = Date.now();
+    for (let i = 0; i < left.length; i += CHUNK) {
+      const out = encoder.encodeBuffer(left.subarray(i, i + CHUNK), right.subarray(i, i + CHUNK));
+      if (out.length) parts.push(new Uint8Array(out));
+      if (Date.now() - sliceStart > 40) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        sliceStart = Date.now();
+      }
+    }
+    const end = encoder.flush();
+    if (end.length) parts.push(new Uint8Array(end));
+    return new Blob(parts, { type: 'audio/mpeg' });
   }
 
   Object.assign(exports, {
@@ -348,5 +381,6 @@
     scheduleStep,
     renderSong,
     renderWav,
+    renderMp3,
   });
 })((window.TuneLab = window.TuneLab || {}).synth = {});

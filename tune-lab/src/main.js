@@ -9,6 +9,13 @@
   const { opened } = T.studio.init();
   T.player.init();
 
+  // Inside a Claude artifact: hide downloads where files can't be saved,
+  // and keep saved songs in the person's private storage.
+  if (T.core.EMBEDDED) {
+    T.core.downloads().then((dl) => document.documentElement.classList.toggle('no-downloads', !dl));
+    T.store.connectCloud();
+  }
+
   tabs.forEach((name, i) => {
     const btn = document.getElementById('tab-' + name);
     btn.addEventListener('click', () => T.core.showTab(name));

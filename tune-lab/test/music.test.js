@@ -150,6 +150,18 @@ test('decodeSong rejects things that are not songs', () => {
   assert.equal(M.decodeSong(Buffer.from('[1,2]').toString('base64')), null);
 });
 
+test('songFromText finds a song in a code, a share link, or wrapped text', () => {
+  const song = M.normalizeSong(DEMOS[1]);
+  const code = M.encodeSong(song);
+  assert.deepEqual(M.songFromText(code), song);
+  assert.deepEqual(M.songFromText('  ' + code + '\n'), song);
+  assert.deepEqual(M.songFromText('https://example.com/tune-lab/#song=' + code), song);
+  assert.deepEqual(M.songFromText('Try this: https://example.com/?a=1#x=2&song=' + code + ' !'), song);
+  assert.deepEqual(M.songFromText(code.slice(0, 40) + '\n' + code.slice(40)), song, 'line breaks from a chat');
+  assert.equal(M.songFromText(''), null);
+  assert.equal(M.songFromText('https://suno.com/song/abc'), null);
+});
+
 test('noteCount only counts what the player will hear', () => {
   const song = M.createSong({ steps: 16, scale: 'minorPentatonic' });
   song.drums.grid.kick[0] = 1;

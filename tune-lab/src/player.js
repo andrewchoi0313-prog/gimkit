@@ -11,6 +11,7 @@
   const $ = (id) => document.getElementById(id);
 
   const AUDIO_EXT = /\.(mp3|wav|wave|m4a|aac|ogg|oga|opus|flac|webm|mp4|aif|aiff)$/i;
+  const SAVABLE_EXT = /\.(mp3|m4a|mp4|webm)$/i; // what an artifact may download
   const EMPTY_TEXT = {
     all: 'Your library is empty. Upload a song, paste a link, or make one in the Studio.',
     song: 'No Studio songs yet. Make a loop in the Studio and press Save.',
@@ -28,6 +29,7 @@
   let token = 0; // bumps on every new play so stale async work is ignored
   let seeking = false;
   let triedPlain = false;
+  let uploadsKept = true;
 
   const graph = new Audio(); // routed through Web Audio for the visualizer
   const plain = new Audio(); // for links whose site blocks the visualizer
@@ -89,7 +91,7 @@
       detail: t.artist || host,
       duration: t.duration,
       addedAt: t.addedAt || 0,
-      art: link.cover || null,
+      art: core.EMBEDDED ? null : link.cover || null, // artifacts can't show other sites' images
     };
   }
 
@@ -195,7 +197,7 @@
     actions.className = 'item-actions';
     if (entry.kind === 'song') actions.appendChild(iconButton('grid', 'Edit in Studio', 'edit'));
     if (!entry.demo) actions.appendChild(iconButton('pencil', 'Rename', 'rename'));
-    if (entry.kind !== 'link') actions.appendChild(iconButton('download', 'Download', 'download'));
+    if (canDownload(entry)) actions.appendChild(iconButton('download', 'Download', 'download'));
     if (entry.kind === 'link') {
       const a = document.createElement('a');
       a.className = 'icon-btn small';
@@ -211,6 +213,18 @@
 
     li.append(main, actions);
     return li;
+  }
+
+  function canDownload(entry) {
+    if (entry.kind === 'song') return true;
+    if (entry.kind !== 'file') return false;
+    return !core.EMBEDDED || SAVABLE_EXT.test(entry.track.fileName || '');
+  }
+
+  // In an artifact, other sites' players and audio can't load, so links
+  // are kept as bookmarks that open on their own site.
+  function playable(entry) {
+    return !(core.EMBEDDED && entry.kind === 'link');
   }
 
   function renderList() {
@@ -250,8 +264,25 @@
       const link = current.kind === 'link' ? current.track.link : null;
       wrap.classList.toggle('video', !!link && link.kind === 'youtube' && mode === 'embed');
     }
+    const out = $('open-link');
+    const showOut = !!current && current.kind === 'link' && core.EMBEDDED;
+    out.hidden = !showOut;
+    if (showOut) {
+      out.href = /^https:\/\//i.test(current.track.url) ? current.track.url : 'about:blank';
+      $('open-link-text').textContent = 'Open on ' + linkSite(current);
+    }
     updateTransport();
     updateMediaSession();
+  }
+
+  function linkSite(entry) {
+    const link = entry.track.link || {};
+    if (link.source && link.source !== 'Link') return link.source;
+    try {
+      return new URL(entry.track.url).hostname.replace(/^www\./, '');
+    } catch (err) {
+      return 'its site';
+    }
   }
 
   function setMsg(text) {
@@ -444,6 +475,13 @@
       });
     } else if (entry.kind === 'file') {
       playMedia(blobUrl('file:' + entry.id, entry.track.blob), false);
+    } else if (!playable(entry)) {
+      mode = 'idle';
+      renderNow();
+      const site = linkSite(entry);
+      setMsg(entry.track.link && entry.track.link.kind === 'suno'
+        ? 'Suno songs can\'t play inside this page. Open it on Suno, or download the song there and drop the file here to play it in Tune Lab.'
+        : site + ' can\'t play inside this page. Open the link to listen there.');
     } else if (entry.track.link && entry.track.link.embedUrl) {
       playEmbed(entry);
     } else {
@@ -463,7 +501,7 @@
   }
 
   function togglePlay() {
-    if (!current) return play(visible()[0] || entries[0]);
+    if (!current) return play(visible().find(playable) || entries.find(playable));
     if (mode === 'media') {
       if (active.paused) {
         if (T.studio) T.studio.stop();
@@ -486,21 +524,25 @@
 
   function step(dir, auto) {
     const list = queue();
-    if (!list.length) return;
-    if (shuffle && list.length > 1) {
+    const options = list.filter(playable);
+    if (!options.length) return updateTransport();
+    if (shuffle && options.length > 1) {
       let pick;
-      do pick = list[Math.floor(Math.random() * list.length)];
+      do pick = options[Math.floor(Math.random() * options.length)];
       while (current && pick.id === current.id);
       return play(pick);
     }
     let i = current ? list.findIndex((e) => e.id === current.id) : -1;
-    i += dir;
-    if (i >= list.length) {
-      if (auto && repeat === 'off') return updateTransport();
-      i = 0;
+    for (let n = 0; n < list.length; n++) {
+      i += dir;
+      if (i >= list.length) {
+        if (auto && repeat === 'off') return updateTransport();
+        i = 0;
+      }
+      if (i < 0) i = list.length - 1;
+      if (playable(list[i])) return play(list[i]);
     }
-    if (i < 0) i = list.length - 1;
-    play(list[i]);
+    return updateTransport();
   }
 
   function prev() {
@@ -768,7 +810,7 @@
     const link = track.link;
     const endpoint = link.kind === 'youtube' ? 'https://www.youtube.com/oembed?format=json&url='
       : link.kind === 'soundcloud' ? 'https://soundcloud.com/oembed?format=json&url=' : null;
-    if (!endpoint || !window.fetch) return;
+    if (!endpoint || !window.fetch || core.EMBEDDED) return; // artifacts can't reach other sites
     try {
       const ctrl = window.AbortController ? new AbortController() : null;
       const timer = setTimeout(() => ctrl && ctrl.abort(), 6000);
@@ -827,10 +869,25 @@
     if (added.length) {
       if (filter !== 'all' && filter !== 'link') filter = 'all';
       await refresh();
-      setMsg('Added ' + plural(added.length, 'link') + (added.some((t) => t.link.kind === 'suno') ? '. Tip: rename Suno songs with the pencil button.' : '.'));
+      const tip = added.some((t) => t.link.kind === 'suno') ? ' Tip: rename Suno songs with the pencil button.' : '';
+      if (core.EMBEDDED) {
+        if (!isPlaying()) current = entries.find((e) => e.id === added[added.length - 1].id) || current;
+        renderList();
+        renderNow();
+        setMsg('Added ' + plural(added.length, 'link') + '. Links open on their own site from here.' + tip);
+        return;
+      }
+      setMsg('Added ' + plural(added.length, 'link') + '.' + tip);
       play(entries.find((e) => e.id === added[added.length - 1].id));
       added.forEach(lookUpTitle);
     } else if (existing) {
+      if (core.EMBEDDED) {
+        if (!isPlaying()) current = existing;
+        renderList();
+        renderNow();
+        setMsg('That link is already in your library.');
+        return;
+      }
       setMsg('That link is already in your library.');
       play(existing);
     }
@@ -839,7 +896,11 @@
   // ---- Row actions --------------------------------------------------------------
 
   async function rename(entry) {
-    const name = window.prompt('Rename', entry.title);
+    const name = await core.ask({
+      title: 'Rename',
+      ok: 'Rename',
+      input: { value: entry.title, label: 'New name', maxLength: entry.kind === 'song' ? 80 : 120 },
+    });
     if (name == null) return;
     const title = name.trim().slice(0, 120);
     if (!title || title === entry.title) return;
@@ -847,7 +908,12 @@
       const s = store.getSong(entry.songId);
       if (!s) return;
       s.name = title.slice(0, 80);
-      store.saveSong(s);
+      try {
+        store.saveSong(s);
+      } catch (err) {
+        setMsg(err.message);
+        return;
+      }
       core.emit('song-renamed', { id: s.id, name: s.name });
       core.emit('songs-changed');
     } else {
@@ -859,8 +925,13 @@
   }
 
   async function remove(entry) {
-    const what = entry.kind === 'song' ? 'This deletes the saved song from the Studio too.' : '';
-    if (!window.confirm('Delete “' + entry.title + '” from your library? ' + what)) return;
+    const ok = await core.ask({
+      title: 'Delete “' + entry.title + '”?',
+      text: entry.kind === 'song' ? 'It goes from your library and from the Studio\'s saved songs. This can\'t be undone.' : 'It goes from your library. This can\'t be undone.',
+      ok: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     if (current && current.id === entry.id) {
       token++;
       stopMedia();
@@ -881,20 +952,29 @@
   }
 
   async function download(entry, button) {
-    if (entry.kind === 'file') return core.download(entry.track.blob, entry.track.fileName || core.safeFileName(entry.title));
-    button.disabled = true;
-    setMsg('Making the WAV file…');
-    try {
-      core.download(await T.synth.renderWav(entry.song), core.safeFileName(entry.title) + '.wav');
-      setMsg('');
-    } catch (err) {
-      setMsg('Couldn\'t make the WAV file in this browser.');
-    } finally {
-      button.disabled = false;
+    if (entry.kind === 'file') {
+      const problem = await core.saveFile(entry.track.blob, entry.track.fileName || core.safeFileName(entry.title));
+      if (problem) setMsg(problem);
+      return;
     }
+    const kind = core.audioFormat().toUpperCase();
+    button.disabled = true;
+    setMsg('Making the ' + kind + ' file…');
+    let blob;
+    try {
+      blob = await core.renderAudio(entry.song);
+    } catch (err) {
+      button.disabled = false;
+      setMsg('Couldn\'t make the ' + kind + ' file in this browser.');
+      return;
+    }
+    setMsg(core.EMBEDDED ? 'Your ' + kind + ' is ready. Confirm the download.' : '');
+    const problem = await core.saveFile(blob, core.safeFileName(entry.title) + '.' + core.audioFormat());
+    button.disabled = false;
+    setMsg(problem || '');
   }
 
-  function onListClick(e) {
+  async function onListClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const li = btn.closest('.item');
@@ -905,7 +985,7 @@
       if (current && current.id === entry.id && mode !== 'idle') togglePlay();
       else play(entry);
     } else if (action === 'edit') {
-      const ok = entry.demo ? T.studio.openDemo(entry.demoIndex) : T.studio.openSong(entry.songId);
+      const ok = entry.demo ? await T.studio.openDemo(entry.demoIndex) : await T.studio.openSong(entry.songId);
       if (ok) {
         pause();
         core.showTab('studio');
@@ -965,7 +1045,12 @@
       addFiles(e.target.files);
       e.target.value = '';
     });
-    $('link-form').addEventListener('submit', (e) => {
+    // Artifacts block form submission, so the form never submits: the
+    // button and the Enter key add the link.
+    $('link-form').addEventListener('submit', (e) => e.preventDefault());
+    $('link-add').addEventListener('click', () => addLinks($('link-input').value));
+    $('link-input').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
       e.preventDefault();
       addLinks($('link-input').value);
     });
@@ -1009,6 +1094,7 @@
     });
 
     core.on('songs-changed', refresh);
+    core.on('cloud-status', updateStorageNote);
     core.on('tab', (name) => {
       updateMini();
       if (name === 'player') sizeViz();
@@ -1026,11 +1112,35 @@
     applyVolume();
     wire();
     await refresh();
-    const kept = await store.isPersistent();
-    $('storage-note').textContent = kept
+    uploadsKept = await store.isPersistent();
+    updateStorageNote();
+    drawViz();
+  }
+
+  // Says where things are kept, which differs inside an artifact.
+  function updateStorageNote() {
+    const uploads = uploadsKept
       ? 'Uploads and links are saved in this browser, on this device.'
       : 'This browser window can\'t save uploads (private browsing?), so they\'ll be gone when you close it.';
-    drawViz();
+    if (!core.EMBEDDED) {
+      $('storage-note').textContent = uploads;
+      return;
+    }
+    const { state, note } = store.cloudStatus();
+    let songs = 'Songs you save stay in this browser.';
+    if (state === 'on') {
+      songs = 'Songs you save in the Studio are kept in your Claude account, private to you.';
+      if (note === 'full') songs += ' Your account\'s space for this page is full, so delete a song to save more.';
+      if (note === 'offline') songs += ' Some changes haven\'t reached it yet.';
+    } else if (state === 'connecting') {
+      songs = note === 'slow' ? 'Can\'t reach your Claude account yet, so songs you save stay in this browser for now.' : 'Connecting to your Claude account…';
+    } else if (note === 'readonly') {
+      songs = 'You can\'t save to this page\'s storage, so songs you save stay in this browser.';
+    }
+    $('storage-note').textContent = songs + ' ' + uploads;
+    $('foot-note').textContent = state === 'on'
+      ? 'Saved songs go to your Claude account, private to you. Uploaded files stay in this browser.'
+      : 'Everything you make and add stays in this browser.';
   }
 
   // Plays a saved Studio song straight from storage, so a song saved a

@@ -367,6 +367,13 @@
     }
   }
 
+  // Finds a song in pasted text: a bare code, or a link with #song=<code>.
+  function songFromText(text) {
+    const raw = String(text == null ? '' : text).trim();
+    const m = /[#&?]song=([A-Za-z0-9_-]+)/.exec(raw);
+    return decodeSong(m ? m[1] : raw.replace(/\s+/g, ''));
+  }
+
   function formatTime(seconds) {
     if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
     const s = Math.floor(seconds);
@@ -409,6 +416,7 @@
     hexToRow,
     encodeSong,
     decodeSong,
+    songFromText,
     formatTime,
   });
 })(typeof module !== 'undefined' ? module.exports : ((window.TuneLab = window.TuneLab || {}).music = {}));
