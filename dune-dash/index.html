@@ -712,7 +712,8 @@ for (let s = 140; s < TRK.L - 40; s += 85 + Math.random() * 40) {
 let state = 'garage'; // garage | count | play | paused | crash | over
 let MODE = MODES[cfg.mode];
 const V200 = 200 / 3.6, LAUNCH = 19.5; // 0 to 200 km/h in about three seconds
-const ASSIST = 0.35; // share of the steering the game does while the player steers
+const GRIP = 0.5; // share of each bend the car follows on its own, hands off
+const ASSIST = 0.4; // share of the rest the game steers while the player steers
 let speed = 0, distance = 0, score = 0, elapsed = 0, lives = 3, timeLeft = 0, lap = 1;
 let sCar = 0, carX = 0, nitro = 0, boostT = 0, invuln = 0, shake = 0, countT = 0, crashT = 0, flashT = 0, spin = 0;
 let orbit = 0, tw = 0, camX = 0;
@@ -899,12 +900,13 @@ function step(dt) {
   if (racing) {
     frameAt(sCar, F);
     // The car keeps its own heading; when the track bends, you have to steer with it.
-    // Steering assist: while you steer, the game adds about a third of the turn the bend needs
-    // and of the turn back to straight ahead. Hands off, it adds nothing and the car runs wide.
-    assistOn = Math.abs(want) > 0.05 ? 1 : Math.max(0, assistOn - dt / 0.7);
-    if (playing && assistOn > 0) yaw += ASSIST * assistOn * (-F.curv * speed * Math.cos(yaw) - yaw * 1.2) * dt;
+    // Tyre grip carries the car round half of each bend by itself; the other half pushes it wide.
+    // Steering assist: while you steer (and for a moment after), the game takes 40% of what's left
+    // and of the turn back to straight ahead. Hands off, the car still runs wide into the wall.
+    assistOn = Math.abs(want) > 0.05 ? 1 : Math.max(0, assistOn - dt / 1.2);
+    if (playing && assistOn > 0) yaw += ASSIST * assistOn * (-F.curv * speed * Math.cos(yaw) * (1 - GRIP) - yaw * 1.2) * dt;
     const ds = Math.cos(yaw) * speed * dt;
-    yaw = Math.max(-1.3, Math.min(1.3, yaw + F.curv * ds));
+    yaw = Math.max(-1.3, Math.min(1.3, yaw + F.curv * ds * (1 - GRIP)));
     carX += Math.sin(yaw) * speed * dt;
     const before = sCar;
     sCar = wrapS(sCar + ds);
