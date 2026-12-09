@@ -1,0 +1,9 @@
+{
+  "name": "tune-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Make beats and melodies in the browser, and play them alongside uploaded songs and music links.",
+  "scripts": {
+    "test": "node --test"
+  }
+}
