@@ -99,6 +99,22 @@ h1,h2,h3{font-family:Cinzel,serif;margin:0;letter-spacing:.02em}
 .help ul{margin:6px 0 0;padding-left:18px}
 .help kbd{font:800 11px 'Nunito Sans';border:1px solid rgb(255 255 255/.3);border-radius:5px;padding:0 5px}
 
+/* Character creator */
+.lookp{width:min(660px,100%)}
+.look-grid{display:grid;grid-template-columns:250px 1fr;gap:18px;align-items:center}
+.look-grid .doll canvas{width:200px;height:260px;cursor:grab;touch-action:none}
+.look-opts{display:grid;gap:16px}
+.look-opts .lab{font-weight:800;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:7px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{min-height:50px;border-radius:12px;border:2px solid var(--line);background:rgb(255 255 255/.05);font-weight:800;font-size:16px}
+.seg button[aria-pressed=true]{border-color:var(--gold);background:rgb(255 207 90/.12);box-shadow:0 0 0 2px rgb(255 207 90/.2)}
+.sw{display:flex;flex-wrap:wrap;gap:9px}
+.sw button{width:42px;height:42px;border-radius:50%;border:3px solid rgb(255 255 255/.12);padding:0}
+.sw button[aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 3px rgb(255 207 90/.3)}
+.look-note{margin:0;font-size:13px;color:var(--muted)}
+.doll .btn{width:100%;min-height:40px;margin-top:8px;font-size:14px}
+@media (max-width:600px){.look-grid{grid-template-columns:1fr;gap:10px}.look-opts{gap:11px}.look-grid .doll canvas{width:132px;height:172px}.lookp .phead{margin-bottom:8px}.lookp .phead h2{font-size:21px}.seg button{min-height:44px}.sw button{width:38px;height:38px}}
+
 /* Bag */
 .bag-grid{display:grid;grid-template-columns:300px 1fr;gap:16px}
 @media (max-width:760px){.bag-grid{grid-template-columns:1fr}}
@@ -207,12 +223,28 @@ h1,h2,h3{font-family:Cinzel,serif;margin:0;letter-spacing:.02em}
   </div>
 </section>
 
+<section id="look" class="sheet" hidden>
+  <div class="panel lookp" role="dialog" aria-labelledby="lookTitle">
+    <div class="phead"><h2 id="lookTitle">Create your mage</h2><button class="x" id="lookX" aria-label="Close">✕</button></div>
+    <div class="look-grid">
+      <div class="doll"><canvas id="lookCv" width="300" height="390" aria-label="Preview of your mage. Drag to turn."></canvas></div>
+      <div class="look-opts">
+        <div><div class="lab" id="lkGL">Gender</div><div class="seg" id="lkG" role="group" aria-labelledby="lkGL"><button data-g="m" aria-pressed="false">Male</button><button data-g="f" aria-pressed="false">Female</button></div></div>
+        <div><div class="lab" id="lkSL">Skin</div><div class="sw" id="lkSkin" role="group" aria-labelledby="lkSL"></div></div>
+        <div><div class="lab" id="lkHL">Hair</div><div class="sw" id="lkHair" role="group" aria-labelledby="lkHL"></div></div>
+        <p class="look-note" id="lookNote">You can change this later from your bag.</p>
+        <button class="btn main" id="lookGo">Begin</button>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="bag" class="sheet" hidden>
   <div class="panel" role="dialog" aria-label="Bag and armor">
     <div class="phead"><h2>Armor &amp; Bag</h2><button class="x" data-close aria-label="Close">✕</button></div>
     <div class="bag-grid">
       <div>
-        <div class="doll"><canvas id="doll" width="300" height="340"></canvas><div class="eq" id="eq"></div></div>
+        <div class="doll"><canvas id="doll" width="300" height="340"></canvas><div class="eq" id="eq"></div><button class="btn" id="lookBtn">✏️ Change appearance</button></div>
         <dl class="stats" id="statList"></dl>
         <div class="sets" id="setList"></div>
       </div>
@@ -457,7 +489,7 @@ const foes = [], shots = [], fx = [], parts = [], texts = [], loot = [], marks =
 const cam = { x: ARENA.w / 2, y: ARENA.h / 2 };
 let zoom = 1, shakeT = 0, shakeA = 0, time = 0, boss = null, waveQueue = [], spawnT = 0, waveLoot = [], hurtFlash = 0;
 const later = (t, fn) => timers.push({ t, fn });
-const HAND_H = 34;
+const HAND_H = 52;
 // body centre and head-top heights of each foe
 const FOE_H = { slime: [12, 30], imp: [26, 44], archer: [28, 52], golem: [38, 74], wraith: [28, 50], sprite: [32, 50], wolf: [20, 36], seraph: [34, 64], boss: [80, 172] };
 const bodyH = (e) => FOE_H[e.type][0], topH = (e) => FOE_H[e.type][1];
@@ -586,7 +618,7 @@ function nearestFoe(x, y, maxD, skip) {
   return best;
 }
 function bolt(x1, y1, h1, x2, y2, h2, c, life, w) { vBolt(x1, y1, h1, x2, y2, h2, c, life || 0.16, w || 7); }
-function shot(o) { shots.push(Object.assign({ from: 'p', life: 1.4, r: 8, h: HAND_H, pierce: 0, hits: new Set(), t: 0, st: {} }, o)); }
+function shot(o) { shots.push(Object.assign({ from: 'p', life: 1.4, r: 8, h: HAND_H, fall: o.h === undefined, pierce: 0, hits: new Set(), t: 0, st: {} }, o)); }
 function mark(x, y, r, delay, el, fn, from, look) { marks.push({ x, y, r, t: delay, max: delay, el, fn, from: from || 'p', look: look || '' }); }
 
 // ---------- Aim ----------
@@ -1146,6 +1178,7 @@ function updateShots(dt) {
       if (e) { const want = Math.atan2(e.y - s.y, e.x - s.x), cur = Math.atan2(s.vy, s.vx), sp = Math.hypot(s.vx, s.vy); let da = Math.atan2(Math.sin(want - cur), Math.cos(want - cur)); da = clamp(da, -7 * dt, 7 * dt); s.vx = Math.cos(cur + da) * sp; s.vy = Math.sin(cur + da) * sp; }
     }
     s.x += s.vx * dt; s.y += s.vy * dt;
+    if (s.fall && s.h > 32) s.h = Math.max(32, s.h - dt * 90);
     let dead = s.life <= 0 || s.x < 30 || s.y < 30 || s.x > ARENA.w - 30 || s.y > ARENA.h - 30;
     if (!dead && s.kind !== 'wave') for (const q of obstacles) if (Math.hypot(s.x - q.x, s.y - q.y) < q.r + s.r * 0.5) { dead = true; break; }
     if (!dead && s.from === 'p') {
@@ -1842,8 +1875,54 @@ function updateArena(dt) {
   }
 }
 
-// ---------- The hero: a robed mage with a staff; armor changes the look ----------
-const SKIN = '#eab48e';
+// ---------- The hero: a person in a mage's coat with a staff; the chosen look and the armor change the model ----------
+const SKINS = ['#f5d6be', '#e6b792', '#c78c64', '#996443', '#683f27'];
+const HAIRS = ['#1d1613', '#3f2718', '#75492b', '#953c1e', '#cfa761', '#cdc8c2'];
+const HAIR_NAMES = ['Black', 'Dark brown', 'Brown', 'Auburn', 'Blonde', 'Silver'];
+const DEF_LOOK = { g: 'm', skin: 1, hair: 1 };
+const heroLook = () => save.look || DEF_LOOK;
+const lookKey = (l) => l.g + l.skin + '.' + l.hair;
+// Body measurements for each build, in game units (the hero stands about 87 tall)
+const BUILD = {
+  m: { sh: 11.4, hipX: 4.6, arm: 2.6, fore: 2.25, hand: 1, thigh: 4.0, shin: 3.05, neck: 2.5, depth: 0.64, head: [5.3, 6.6, 5.95, 0.3], skirt: [15, 16],
+    torso: [[0, 40.4], [7.6, 40.8], [9.1, 44], [9.0, 47.5], [8.4, 52], [8.9, 56.5], [9.8, 61.5], [10.4, 66], [10.5, 68.6], [9.2, 71], [6.2, 72.8], [2.8, 74.2], [0, 74.6]] },
+  f: { sh: 10.1, hipX: 4.8, arm: 2.15, fore: 1.85, hand: 0.9, thigh: 4.0, shin: 2.75, neck: 2.1, depth: 0.68, head: [5.1, 6.4, 5.8, 0.36], skirt: [16, 9],
+    torso: [[0, 40.4], [8.2, 40.8], [9.9, 44.5], [9.6, 47.5], [7.6, 52], [7.1, 54.5], [7.9, 58.5], [8.5, 62.5], [8.9, 66], [9.2, 68.6], [8.1, 70.9], [5.5, 72.7], [2.6, 74], [0, 74.4]] },
+};
+// One smooth head: an egg that narrows to the chin, with the lower face pushed slightly forward
+const faceBulge = (ny, nz) => Math.max(0, nz) * 0.55 * Math.max(0, -ny) * (1 - Math.max(0, -ny)) * 2;
+function faceZ(fem, y) { const h = (fem ? BUILD.f : BUILD.m).head, ny = y / h[1], nz = Math.sqrt(Math.max(0, 1 - ny * ny)); return h[2] * nz + faceBulge(ny, nz); }
+function headGeo(fem) {
+  return geo('head' + (fem ? 'f' : 'm'), () => {
+    const h = (fem ? BUILD.f : BUILD.m).head, g = new THREE.SphereGeometry(1, 36, 28), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), lo = Math.max(0, -y);
+      p.setXYZ(i, x * h[0] * (1 - h[3] * lo ** 1.5), y * h[1], z * h[2] * (z < 0 ? 1 + 0.06 * -z : 1) + faceBulge(y, z));
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+}
+const HAT_Y = { mage: -2.3, demon: 1.9, angel: 0, tempest: 1.9, tide: 1.9, warden: 1.5 };
+// A rounded limb hanging down from its joint: radius r1 at the top, r2 at the bottom
+function capsule(r1, r2, len, seg) {
+  const pts = [], n = 5;
+  for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + (i / n) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.max(1e-3, Math.cos(a) * r2), -len + Math.sin(a) * r2)); }
+  for (let i = 0; i <= n; i++) { const a = (i / n) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.max(1e-3, Math.cos(a) * r1), Math.sin(a) * r1)); }
+  return new THREE.LatheGeometry(pts, seg || 12);
+}
+// A box stretched between two points, for trims that follow a surface
+const UPV = new V3(0, 1, 0);
+function strip(a, b, w, d, mat, parent) {
+  const len = a.distanceTo(b), m = mesh(new THREE.BoxGeometry(w, len, d), mat, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, parent);
+  m.quaternion.setFromUnitVectors(UPV, tmpV.subVectors(b, a).normalize());
+  return m;
+}
+function hairShell(mat, sc, x, y, z, phi0, phiL, th0, thL, parent) {
+  const m = mesh(new THREE.SphereGeometry(1, 26, 14, phi0, phiL, th0, thL), mat, x, y, z, parent);
+  m.scale.set(sc[0], sc[1], sc[2]);
+  return m;
+}
 function featherWing(side, c1, c2, size) {
   const w = new THREE.Group();
   const m1 = M(c1, { roughness: 0.6 }), m2 = M(c2, { roughness: 0.5, metalness: 0.3 });
@@ -1868,118 +1947,185 @@ function batWing(side, hex, size) {
   return g;
 }
 function gearKey(gear) { return SLOTS.map((k) => gear[k] || '-').join('|'); }
-function makeHero(gear) {
+function makeHero(gear, look) {
+  look = look || heroLook();
+  const fem = look.g === 'f', B = fem ? BUILD.f : BUILD.m;
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const H = { root, body, key: gearKey(gear), wings: [], mats: [], boots: [] };
+  const H = { root, body, key: gearKey(gear) + '|' + lookKey(look), wings: [], legs: [], fem };
   const chest = gear.chest, head = gear.head;
   const robeC = chest ? SETS[chest].c : '#3a2c86', trimC = chest ? SETS[chest].t : '#e2b85c';
-  const robeM = M(robeC, { roughness: 0.82, side: THREE.DoubleSide }), trimM = M(trimC, { metalness: 0.65, roughness: 0.3 });
-  const darkM = M(shade(robeC, 0.5), { roughness: 0.9, side: THREE.DoubleSide }), skinM = M(SKIN, { roughness: 0.6 });
-  const prof = [[0, 1], [17, 1], [17.6, 3], [15.8, 10], [13.2, 20], [10.8, 29], [10.2, 33], [11, 40], [12, 46], [10.6, 50], [6.5, 53], [4.5, 55]].map(([r, y]) => new THREE.Vector2(r, y));
-  mesh(geo('robe', () => new THREE.LatheGeometry(prof, 32)), robeM, 0, 0, 0, body);
-  // robe split down the front, trimmed in gold
-  const panel = mesh(geo('panel', () => new THREE.PlaneGeometry(7, 27)), darkM, 0, 15, 14.5, body); panel.rotation.x = -0.24;
-  for (const s of [-1, 1]) { const st = mesh(geo('strip', () => new THREE.BoxGeometry(1.4, 27.5, 1.2)), trimM, s * 3.9, 15, 14.6, body); st.rotation.x = -0.24; }
-  const hem = mesh(geo('hem', () => new THREE.TorusGeometry(17.1, 1.3, 8, 48)), trimM, 0, 2.5, 0, body); hem.rotation.x = Math.PI / 2;
-  const belt = mesh(geo('belt', () => new THREE.TorusGeometry(10.4, 1.5, 8, 36)), trimM, 0, 31, 0, body); belt.rotation.x = Math.PI / 2;
-  mesh(geo('buckle', () => new THREE.BoxGeometry(5, 4.4, 1.6)), trimM, 0, 31, 10.6, body);
+  const skinC = SKINS[look.skin] || SKINS[1], hairC = HAIRS[look.hair] || HAIRS[1];
+  const robeM = M(robeC, { roughness: 0.8, side: THREE.DoubleSide }), trimM = M(trimC, { metalness: 0.65, roughness: 0.3 });
+  const darkM = M(shade(robeC, 0.55), { roughness: 0.85, side: THREE.DoubleSide });
+  const skinM = M(skinC, { roughness: 0.55 }), hairM = M(hairC, { roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide });
+  const legM = M(mixHex(shade(robeC, 0.4), '#1e1a24', 0.55), { roughness: 0.85 });
+  const bootM = M(gear.feet ? SETS[gear.feet].c : '#3b2a1f', { roughness: 0.5, metalness: gear.feet ? 0.35 : 0.05 });
+  const rAt = (y) => { const t = B.torso; for (let i = 1; i < t.length; i++) if (y <= t[i][1]) { const k = (y - t[i - 1][1]) / (t[i][1] - t[i - 1][1]); return t[i - 1][0] + (t[i][0] - t[i - 1][0]) * k; } return 0; };
+  const fz = (y) => rAt(y) * B.depth;
+  // torso in the coat: V neck, front placket and belt
+  const torso = mesh(new THREE.LatheGeometry(B.torso.map(([r, y]) => new THREE.Vector2(r, y)), 28), robeM, 0, 0, 0, body);
+  torso.scale.z = B.depth;
+  if (fem) for (const s of [-1, 1]) mesh(SPH(16), robeM, s * 3.2, 62.2, 4.3, body).scale.set(3.1, 2.9, 2.4);
+  const vTop = 72.4, vBot = 64.6;
+  { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-3.3, vTop, fz(vTop) + 0.15, 0, vBot, fz(vBot) + (fem ? 0.6 : 0.15), 3.3, vTop, fz(vTop) + 0.15], 3)); g.computeVertexNormals(); mesh(g, M('#e4d6c0', { roughness: 0.8, side: THREE.DoubleSide }), 0, 0, 0, body, true); }
+  for (const s of [-1, 1]) strip(new V3(s * 3.6, vTop, fz(vTop) + 0.2), new V3(s * 0.2, vBot, fz(vBot) + (fem ? 0.7 : 0.25)), 1.3, 0.9, trimM, body);
+  strip(new V3(0, vBot, fz(vBot) + (fem ? 0.6 : 0.2)), new V3(0, 53.4, fz(53.4) + 0.2), 1.2, 0.8, trimM, body);
+  const beltR = rAt(53) + 0.25;
+  const belt = mesh(new THREE.TorusGeometry(beltR, 1.25, 8, 36), trimM, 0, 53, 0, body); belt.rotation.x = Math.PI / 2; belt.scale.set(1, B.depth, 1);
+  mesh(geo('buckle', () => new THREE.BoxGeometry(4.4, 3.8, 1.4)), trimM, 0, 53, fz(53) + 1.1, body);
   H.gemMat = E(EL[save.el].c, 2);
-  H.gem = glowLayer(mesh(geo('gem', () => new THREE.OctahedronGeometry(1.7, 0)), H.gemMat, 0, 31, 11.6, body, true));
-  // mantle over the shoulders
-  const mantleProf = [[5.2, 56], [9.5, 54], [13.8, 48.5], [12.6, 45]].map(([r, y]) => new THREE.Vector2(r, y));
-  mesh(geo('mantle', () => new THREE.LatheGeometry(mantleProf, 28)), chest === 'mage' ? M('#24185e', { side: THREE.DoubleSide }) : darkM, 0, 0, 0, body);
-  const collar = mesh(geo('collar', () => new THREE.TorusGeometry(5.6, 1.1, 6, 24)), trimM, 0, 55.4, 0, body); collar.rotation.x = Math.PI / 2;
-  if (chest === 'mage') { const starM = E('#ffd36b', 2); for (let i = 0; i < 9; i++) { const a = i * 2.4, y = 6 + (i * 4.7) % 34, r = 17 - y * 0.2; glowLayer(mesh(geo('star', () => new THREE.OctahedronGeometry(1.1, 0)), starM, Math.cos(a) * r, y, Math.sin(a) * r, body, true)); } }
-  // arms in wide sleeves
-  const gloveC = gear.hands ? SETS[gear.hands].c : SKIN, gloveM = M(gloveC, { roughness: 0.5, metalness: gear.hands ? 0.35 : 0 });
-  const sleeve = geo('sleeve', () => { const g = new THREE.CylinderGeometry(3.3, 5.8, 20, 14, 1, true); g.translate(0, -10, 0); return g; });
-  const cuff = geo('cuff', () => new THREE.TorusGeometry(5.7, 0.9, 6, 24));
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Group(); arm.position.set(s * 11.6, 47, 0); body.add(arm);
-    mesh(sleeve, robeM, 0, 0, 0, arm);
-    const c = mesh(cuff, trimM, 0, -20, 0, arm); c.rotation.x = Math.PI / 2;
-    const hand = mesh(SPH(12), gloveM, 0, -21.5, 0, arm); hand.scale.setScalar(3.6);
-    if (gear.hands === 'demon') for (let k = -1; k <= 1; k++) { const cl = mesh(geo('claw', () => new THREE.ConeGeometry(0.7, 4, 5)), M('#e8dcc8'), k * 1.6, -25, 1.5, arm); cl.rotation.x = Math.PI; }
-    if (gear.hands === 'warden') { const kn = mesh(geo('knuckle', () => new THREE.DodecahedronGeometry(2.6, 0)), M('#8d8070', { flatShading: true }), 0, -19, 2, arm); kn.rotation.y = 0.5; }
-    if (s < 0) H.armL = arm; else H.armR = arm;
+  H.gem = glowLayer(mesh(geo('gem', () => new THREE.OctahedronGeometry(1.5, 0)), H.gemMat, 0, 53, fz(53) + 2, body, true));
+  // the coat's long skirt, open at the front so the legs show when walking
+  const [sR, sY] = B.skirt, gap = 0.8;
+  const prof = [[sR, sY], [sR - 1.8, sY + (53 - sY) * 0.38], [rAt(46) + 1.7, 46], [beltR + 0.3, 53.4]].map(([r, y]) => new THREE.Vector2(r, y));
+  const sg = new THREE.LatheGeometry(prof, 36, gap / 2, TAU - gap), sp = sg.attributes.position;
+  const zk = (y) => B.depth + (0.9 - B.depth) * clamp((53 - y) / (53 - sY), 0, 1);
+  for (let i = 0; i < sp.count; i++) sp.setZ(i, sp.getZ(i) * zk(sp.getY(i)));
+  sg.computeVertexNormals();
+  H.skirt = mesh(sg, robeM, 0, 0, 0, body);
+  { const w = new THREE.Group(); w.position.y = sY + 0.6; w.scale.z = zk(sY); body.add(w); const t = mesh(new THREE.TorusGeometry(sR - 0.1, 0.75, 6, 44, TAU - gap), trimM, 0, 0, 0, w); t.rotation.set(Math.PI / 2, 0, Math.PI / 2 + gap / 2); }
+  for (const s of [-1, 1]) { const top = beltR + 0.3, sa = Math.sin(gap / 2) * s, ca = Math.cos(gap / 2); strip(new V3(sa * top, 53.4, ca * top * zk(53.4)), new V3(sa * sR, sY + 0.6, ca * sR * zk(sY)), 1.1, 0.7, trimM, body); }
+  if (chest === 'mage') { const starM = E('#ffd36b', 2); for (let i = 0; i < 10; i++) { const a = gap + 0.3 + i * ((TAU - gap * 2 - 0.6) / 9), y = sY + 4 + ((i * 7) % 10) * (49 - sY - 4) / 10, k = clamp((53 - y) / (53 - sY), 0, 1), r = beltR + (sR - beltR) * k + 0.4; glowLayer(mesh(geo('star', () => new THREE.OctahedronGeometry(1.1, 0)), starM, Math.sin(a) * r, y, Math.cos(a) * r * zk(y), body, true)); } }
+  // neck, and the hood resting on the shoulders when no helm is worn
+  mesh(new THREE.CylinderGeometry(B.neck * 0.95, B.neck * 1.12, 6.5, 14), skinM, 0, 75.2, 0.3, body);
+  if (!head) {
+    const hood = mesh(geo('hoodRing', () => new THREE.TorusGeometry(5.3, 1.9, 8, 20, Math.PI * 1.25)), darkM, 0, 72.6, -0.6, body); hood.rotation.set(-Math.PI / 2, 0, -Math.PI * 0.125);
+    mesh(SPH(14), darkM, 0, 68.2, -fz(68.2) - 1.7, body).scale.set(5.4, 4.6, 1.9);
   }
-  H.armL.rotation.z = 0.16; H.armR.rotation.z = -0.22;
-  // the staff
-  const staff = new THREE.Group(); staff.position.set(17, 26, 5); body.add(staff); H.staff = staff;
-  mesh(geo('shaft', () => new THREE.CylinderGeometry(1.15, 1.55, 96, 8)), M('#5a3b22', { roughness: 0.7 }), 0, 22, 0, staff);
-  for (const y of [-6, 44]) { const wr = mesh(geo('wrap', () => new THREE.TorusGeometry(1.6, 0.6, 6, 16)), trimM, 0, y, 0, staff); wr.rotation.x = Math.PI / 2; }
-  const crown = mesh(geo('crown', () => new THREE.TorusGeometry(4.8, 0.9, 8, 28)), trimM, 0, 74, 0, staff);
-  for (let k = 0; k < 3; k++) { const pr = mesh(geo('prong', () => new THREE.ConeGeometry(0.9, 9, 6)), trimM, Math.cos(k * 2.1) * 3.8, 72, Math.sin(k * 2.1) * 3.8, staff); pr.rotation.set(Math.sin(k * 2.1) * 0.4, 0, -Math.cos(k * 2.1) * 0.4); }
-  crown.rotation.y = 0.4;
+  // arms in sleeves; the left hand casts, the right holds the staff
+  const handM = gear.hands ? M(SETS[gear.hands].c, { roughness: 0.45, metalness: 0.35 }) : skinM;
+  const k = B.hand;
+  for (const s of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(s * B.sh, 69.6, 0); body.add(sh);
+    mesh(SPH(16), robeM, -Math.sign(sh.position.x) * 0.4, -0.3, 0, sh).scale.set(B.arm + 0.7, B.arm + 0.5, B.arm + 0.6);
+    mesh(capsule(B.arm + 0.45, B.arm + 0.15, 14), robeM, 0, 0, 0, sh);
+    const el = new THREE.Group(); el.position.y = -14.4; sh.add(el);
+    mesh(SPH(12), robeM, 0, 0, 0, el).scale.setScalar(B.arm + 0.2);
+    mesh(capsule(B.fore, B.fore * 0.8, 12.2), darkM, 0, 0, 0, el);
+    mesh(geo('sleeve' + B.fore, () => { const g = new THREE.CylinderGeometry(B.fore + 0.7, B.fore + 2.3, 12.4, 14, 1, true); g.translate(0, -6.2, 0); return g; }), robeM, 0, 0, 0, el);
+    const cuff = mesh(geo('cuff' + B.fore, () => new THREE.TorusGeometry(B.fore + 2.25, 0.55, 6, 24)), trimM, 0, -12.3, 0, el); cuff.rotation.x = Math.PI / 2;
+    const hand = new THREE.Group(); hand.position.y = -12.9; el.add(hand);
+    mesh(SPH(12), handM, 0, -2.2 * k, 0, hand).scale.set(0.95 * k, 2.3 * k, 1.7 * k);
+    const fingers = [];
+    for (let f = 0; f < 4; f++) {
+      const fg = new THREE.Group(); fg.position.set(0, -4.1 * k, (1.15 - f * 0.77) * k); hand.add(fg);
+      mesh(geo('finger', () => capsule(0.42, 0.36, 2.4, 8)), handM, 0, 0, 0, fg).scale.setScalar(k * (f === 3 ? 0.85 : 1));
+      if (gear.hands === 'demon') { const cl = mesh(geo('claw', () => new THREE.ConeGeometry(0.45, 2.2, 5)), M('#e8dcc8'), 0, -3.3, 0, fg); cl.rotation.x = Math.PI; }
+      fingers.push(fg);
+    }
+    const th = mesh(geo('finger'), handM, -s * 0.55 * k, -1.4 * k, 1.5 * k, hand); th.scale.setScalar(k * 1.1); th.rotation.set(0.7, 0, -s * 0.5);
+    if (gear.hands === 'warden') mesh(geo('knuckle', () => new THREE.DodecahedronGeometry(1.7, 0)), M('#8d8070', { flatShading: true }), s * 1.0 * k, -2.4 * k, 0, hand);
+    const arm = { sh, el, hand, fingers };
+    if (s < 0) H.armC = arm; else { H.armS = arm; H.grip = new THREE.Object3D(); H.grip.position.set(-1.7 * k, -3.2 * k, 0); hand.add(H.grip); }
+  }
+  // legs in trousers and boots
+  for (const s of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(s * B.hipX, 41.5, 0); body.add(hip);
+    mesh(capsule(B.thigh, B.thigh * 0.78, 19), legM, 0, 0, 0, hip);
+    const knee = new THREE.Group(); knee.position.y = -19.4; hip.add(knee);
+    mesh(capsule(B.shin, B.shin * 0.72, 18), legM, 0, 0, 0, knee);
+    mesh(new THREE.CylinderGeometry(B.shin * 0.92 + 0.6, B.shin * 0.74 + 0.5, 10, 12), bootM, 0, -13.4, 0, knee);
+    if (gear.feet) { const cuff = mesh(new THREE.TorusGeometry(B.shin * 0.92 + 0.7, 0.45, 6, 18), M(SETS[gear.feet].t, { metalness: 0.6, roughness: 0.3 }), 0, -8.5, 0, knee); cuff.rotation.x = Math.PI / 2; }
+    const ank = new THREE.Group(); ank.position.y = -18.5; knee.add(ank);
+    mesh(SPH(14), bootM, 0, -1.5, 1.9, ank).scale.set(fem ? 2.05 : 2.3, 1.75, fem ? 4.3 : 4.7);
+    mesh(geo('sole', () => new THREE.BoxGeometry(4.2, 0.8, 9)), M('#1a1210'), 0, -3.0, 1.9, ank);
+    H.legs.push({ hip, knee, ank });
+  }
+  // head and face
+  const hg = new THREE.Group(); hg.position.set(0, 80.8, 0.4); body.add(hg); H.head = hg;
+  mesh(headGeo(fem), skinM, 0, 0, 0, hg);
+  const featM = M(shade(skinC, 0.94), { roughness: 0.55 });
+  const whiteM = M('#f3efe9', { roughness: 0.25 }), irisM = head === 'demon' ? E('#ff3b1f', 3) : M(look.hair >= 4 ? '#3f6a95' : '#4a2e1c', { roughness: 0.2 }), pupilM = M('#0b0808', { roughness: 0.2 });
+  const lashM = M(mixHex(hairC, '#140c0a', 0.6), { roughness: 0.7 });
+  for (const s of [-1, 1]) {
+    const ex = s * 1.95;
+    mesh(SPH(12), whiteM, ex, 0.5, 5.05, hg, true).scale.set(0.98, 0.72, 0.62);
+    const ir = mesh(SPH(12), irisM, ex, 0.5, 5.6, hg, true); ir.scale.set(0.5, 0.5, 0.16); if (head === 'demon') glowLayer(ir);
+    mesh(SPH(8), pupilM, ex, 0.5, 5.7, hg, true).scale.set(0.23, 0.23, 0.08);
+    const lid = mesh(geo('lid' + (fem ? 'f' : 'm'), () => new THREE.TorusGeometry(0.98, fem ? 0.2 : 0.14, 4, 12, Math.PI * 0.8)), lashM, ex, 0.52, 5.3, hg, true); lid.rotation.set(-0.35, 0, Math.PI * 0.1);
+    if (fem) { const fl = mesh(geo('flick', () => new THREE.BoxGeometry(0.7, 0.18, 0.3)), lashM, ex + s * 1.05, 0.85, 5.1, hg, true); fl.rotation.z = s * 0.45; }
+    if (fem) { const br = mesh(geo('browF', () => new THREE.TorusGeometry(1.55, 0.17, 4, 12, Math.PI * 0.62)), lashM, ex, 0.65, 5.15, hg, true); br.rotation.set(-0.3, 0, Math.PI * 0.19); }
+    else { const br = mesh(geo('browM', () => new THREE.BoxGeometry(2.3, 0.5, 0.6)), hairM, ex, 1.95, 5.25, hg, true); br.rotation.set(-0.25, 0, -s * 0.09); }
+    mesh(SPH(10), skinM, s * (B.head[0] - 0.05), 0.1, -0.2, hg).scale.set(0.55, 1.5, 1.05);
+    mesh(SPH(8), featM, s * 0.62, -1.95, 5.55, hg, true).scale.set(0.5, 0.42, 0.45);
+  }
+  const bridge = mesh(SPH(10), featM, 0, -0.5, 5.5, hg, true); bridge.scale.set(0.58, 1.5, 0.75); bridge.rotation.x = -0.25;
+  mesh(SPH(10), featM, 0, -1.75, 5.92, hg, true).scale.set(0.78, 0.66, 0.7);
+  const lipM = M(mixHex(skinC, '#a8434a', fem ? 0.55 : 0.28), { roughness: 0.4 });
+  const jawZ = (y) => faceZ(fem, y);
+  mesh(SPH(12), lipM, 0, -3.15, jawZ(-3.15) + (fem ? 0.26 : 0.16) - 0.42, hg, true).scale.set(fem ? 1.35 : 1.45, fem ? 0.34 : 0.28, 0.42);
+  mesh(SPH(12), lipM, 0, -3.62, jawZ(-3.62) + (fem ? 0.3 : 0.2) - 0.42, hg, true).scale.set(fem ? 1.22 : 1.3, fem ? 0.42 : 0.34, 0.42);
+  // hair: short with stubble, or long and loose
+  const hy = 0.55;
+  if (!fem) {
+    hairShell(hairM, [5.65, 6.65, 6.25], 0, hy, -0.2, 0, TAU, 0, Math.PI * 0.4, hg);
+    hairShell(hairM, [5.62, 6.6, 6.22], 0, hy, -0.2, Math.PI + 0.5, Math.PI - 1.0, Math.PI * 0.3, Math.PI * 0.4, hg);
+    for (const s of [0, 1]) hairShell(hairM, [5.62, 6.6, 6.22], 0, hy, -0.2, s ? -0.5 : Math.PI - 0.45, 0.95, Math.PI * 0.3, Math.PI * 0.22, hg);
+  } else {
+    const cap = hairShell(hairM, [5.75, 6.8, 6.4], 0, hy, -0.15, 0, TAU, 0, Math.PI * 0.4, hg); cap.rotation.y = 0.12;
+    hairShell(hairM, [5.72, 6.75, 6.35], 0, hy, -0.15, Math.PI - 0.5, Math.PI + 1.0, Math.PI * 0.3, Math.PI * 0.33, hg);
+    const fall = mesh(new THREE.CylinderGeometry(6.1, 7.4, 20, 22, 1, true, Math.PI / 2 - 0.4, Math.PI + 0.8), hairM, 0, -8.6, -0.6, hg); fall.scale.z = 0.86;
+    for (const s of [-1, 1]) { const lock = mesh(SPH(12), hairM, s * 4.95, -2.6, 2.1, hg); lock.scale.set(1.15, 5.4, 1.6); lock.rotation.z = s * 0.07; }
+    const bang = mesh(SPH(14), hairM, 1.2, 3.6, 4.4, hg); bang.scale.set(4.4, 1.6, 2.1); bang.rotation.set(-0.35, 0, -0.32);
+  }
+  if (head) { const hatG = new THREE.Group(); hatG.position.set(0, HAT_Y[head] || 0, -0.2); hatG.scale.setScalar(0.8); hg.add(hatG); buildHat(H, hatG, head); }
+  // the staff, held in the right hand
+  const staff = new THREE.Group(); body.add(staff); H.staff = staff;
+  mesh(geo('shaft', () => new THREE.CylinderGeometry(1.0, 1.35, 98, 8)), M('#5a3b22', { roughness: 0.7 }), 0, 4, 0, staff);
+  mesh(geo('gripW', () => new THREE.CylinderGeometry(1.5, 1.5, 7, 8)), M('#2e1d14', { roughness: 0.9 }), 0, 0, 0, staff);
+  for (const y of [-4, 36]) { const wr = mesh(geo('wrap', () => new THREE.TorusGeometry(1.45, 0.55, 6, 16)), trimM, 0, y, 0, staff); wr.rotation.x = Math.PI / 2; }
+  const crown = mesh(geo('crown', () => new THREE.TorusGeometry(4.4, 0.85, 8, 28)), trimM, 0, 53, 0, staff); crown.rotation.y = 0.4;
+  for (let q = 0; q < 3; q++) { const pr = mesh(geo('prong', () => new THREE.ConeGeometry(0.85, 8.5, 6)), trimM, Math.cos(q * 2.1) * 3.5, 51, Math.sin(q * 2.1) * 3.5, staff); pr.rotation.set(Math.sin(q * 2.1) * 0.4, 0, -Math.cos(q * 2.1) * 0.4); }
   H.crystalMat = E(EL[save.el].c, 2.6, { flatShading: true });
-  H.crystal = glowLayer(mesh(geo('crystal', () => new THREE.OctahedronGeometry(3.6, 0)), H.crystalMat, 0, 76, 0, staff, true));
+  H.crystal = glowLayer(mesh(geo('crystal', () => new THREE.OctahedronGeometry(3.4, 0)), H.crystalMat, 0, 55, 0, staff, true));
   H.crystal.scale.set(1, 1.7, 1);
-  H.halo = halo(EL[save.el].c, 30, 0.9); H.halo.position.set(0, 76, 0); staff.add(H.halo);
+  H.halo = halo(EL[save.el].c, 30, 0.9); H.halo.position.set(0, 55, 0); staff.add(H.halo);
   H.motes = [];
-  for (let k = 0; k < 3; k++) { const m = glowLayer(mesh(SPH(8), E(EL[save.el].c, 3), 0, 76, 0, staff, true)); m.scale.setScalar(0.9); H.motes.push(m); }
-  // boots peeking out under the robe
-  const bootM = M(gear.feet ? SETS[gear.feet].c : '#3a2a1e', { roughness: 0.6, metalness: gear.feet ? 0.3 : 0 });
-  for (const s of [-1, 1]) { const b = mesh(SPH(12), bootM, s * 5.5, 2.5, 6, body); b.scale.set(4, 2.8, 6.2); H.boots.push(b); }
-  // head, beard and hat
-  const hg = new THREE.Group(); hg.position.set(0, 63, 0); body.add(hg); H.head = hg;
-  mesh(SPH(18), skinM, 0, 0, 0.6, hg).scale.setScalar(7.6);
-  const eyeM = head === 'demon' ? E('#ff3b1f', 3) : M('#1d1430', { roughness: 0.3 });
-  for (const s of [-1, 1]) { const e = mesh(SPH(8), eyeM, s * 2.7, 1.2, 7.0, hg, true); e.scale.set(1.25, 1.6, 0.9); if (head === 'demon') glowLayer(e); }
-  mesh(SPH(10), M('#d99a74', { roughness: 0.6 }), 0, -0.9, 7.9, hg, true).scale.set(1.5, 1.7, 1.6);
-  const beardM = M('#dcd6cc', { roughness: 0.95 });
-  const beard = mesh(geo('beard', () => new THREE.ConeGeometry(5.4, 15, 12)), beardM, 0, -9, 4.4, hg); beard.rotation.x = Math.PI + 0.22;
-  for (const s of [-1, 1]) { const br = mesh(geo('brow', () => new THREE.BoxGeometry(3.6, 1.1, 1.2)), beardM, s * 2.8, 3.6, 7.0, hg, true); br.rotation.z = s * 0.2; }
-  const stache = mesh(geo('stache', () => new THREE.TorusGeometry(2.6, 0.9, 6, 12, Math.PI)), beardM, 0, -2.2, 7.2, hg); stache.rotation.z = Math.PI;
-  const hairM = M('#d9d4cc', { roughness: 0.95 });
-  const hair = mesh(geo('hair', () => new THREE.SphereGeometry(8.1, 18, 12, Math.PI * 0.85, Math.PI * 1.3, 0.2, Math.PI * 0.62)), hairM, 0, 0.2, -0.4, hg); hair.material.side = THREE.DoubleSide;
-  buildHat(H, hg, head);
-  // chest extras: wings, pauldrons, capes
+  for (let q = 0; q < 3; q++) { const m = glowLayer(mesh(SPH(8), E(EL[save.el].c, 3), 0, 55, 0, staff, true)); m.scale.setScalar(0.85); H.motes.push(m); }
+  // wings, pauldrons, capes from the body armor
+  const backZ = (y) => -fz(y);
   if (chest === 'demon') {
-    for (const s of [-1, 1]) { const w = batWing(s, '#2a0a12', 1.05); w.position.set(s * 4, 50, -9); w.rotation.y = s * 0.45; body.add(w); H.wings.push({ obj: w, side: s, base: s * 0.45, amp: 0.25, spd: 3 }); }
+    for (const s of [-1, 1]) { const w = batWing(s, '#2a0a12', 1.0); w.position.set(s * 3.5, 65, backZ(65) - 0.6); w.rotation.y = s * 0.45; body.add(w); H.wings.push({ obj: w, side: s, base: s * 0.45, amp: 0.25, spd: 3 }); }
     const pM = M('#3a0c14', { metalness: 0.5, roughness: 0.4 });
-    for (const s of [-1, 1]) { const p = mesh(SPH(12), pM, s * 12.5, 48, 0, body); p.scale.set(6, 4.5, 6); const sp = mesh(geo('spikeS', () => new THREE.ConeGeometry(1.5, 8, 6)), M('#e8dcc8'), s * 15, 53, 0, body); sp.rotation.z = -s * 0.6; }
+    for (const s of [-1, 1]) { mesh(SPH(12), pM, s * B.sh, 71.2, 0, body).scale.set(4.8, 3.6, 4.8); const sp2 = mesh(geo('spikeS', () => new THREE.ConeGeometry(1.3, 7, 6)), M('#e8dcc8'), s * (B.sh + 2), 75, 0, body); sp2.rotation.z = -s * 0.6; }
   } else if (chest === 'angel') {
-    for (const s of [-1, 1]) { const w = featherWing(s, '#ffffff', '#ffd34a', 1.25); w.position.set(s * 4, 46, -10); w.rotation.y = s * 0.35; body.add(w); H.wings.push({ obj: w, side: s, base: s * 0.35, amp: 0.18, spd: 2 }); }
+    for (const s of [-1, 1]) { const w = featherWing(s, '#ffffff', '#ffd34a', 1.15); w.position.set(s * 3.5, 63, backZ(63) - 0.6); w.rotation.y = s * 0.35; body.add(w); H.wings.push({ obj: w, side: s, base: s * 0.35, amp: 0.18, spd: 2 }); }
     const pM = M('#ffd34a', { metalness: 0.7, roughness: 0.3 });
-    for (const s of [-1, 1]) { const p = mesh(SPH(12), pM, s * 12.5, 48.5, 0, body); p.scale.set(5.5, 3.2, 5.5); }
+    for (const s of [-1, 1]) mesh(SPH(12), pM, s * B.sh, 71.4, 0, body).scale.set(4.4, 2.6, 4.4);
   } else if (chest === 'tempest') {
-    const scarfM = M('#e9f9ff', { side: THREE.DoubleSide, roughness: 0.7 });
-    H.scarf = mesh(geo('scarf', () => { const g = new THREE.PlaneGeometry(5, 34, 1, 8); g.translate(0, -17, 0); return g; }), scarfM, -4, 54, -7, body);
+    H.scarf = mesh(geo('scarf', () => { const g = new THREE.PlaneGeometry(4.5, 30, 1, 8); g.translate(0, -15, 0); return g; }), M('#e9f9ff', { side: THREE.DoubleSide, roughness: 0.7 }), -3.4, 73.5, backZ(73) - 1.2, body);
     H.scarfBase = Float32Array.from(H.scarf.geometry.attributes.position.array); H.scarf.geometry = H.scarf.geometry.clone();
-    for (const s of [-1, 1]) { const w = featherWing(s, '#e9f9ff', '#2a87a8', 0.45); w.position.set(s * 12, 50, 0); w.rotation.y = s * 0.2; body.add(w); }
+    for (const s of [-1, 1]) { const w = featherWing(s, '#e9f9ff', '#2a87a8', 0.38); w.position.set(s * (B.sh + 1), 71, 0); w.rotation.y = s * 0.2; body.add(w); }
   } else if (chest === 'tide') {
     const pM = M('#9be3ff', { metalness: 0.4, roughness: 0.25 });
-    for (const s of [-1, 1]) { const p = mesh(geo('shell', () => new THREE.SphereGeometry(6.5, 14, 8, 0, TAU, 0, Math.PI / 2)), pM, s * 12.5, 47, 0, body); p.scale.set(1, 0.7, 1); p.rotation.z = -s * 0.3; glowLayer(mesh(SPH(8), E('#f4f8ff', 1.2), s * 12.5, 51, 3, body, true)).scale.setScalar(1.4); }
+    for (const s of [-1, 1]) { const p = mesh(geo('shell', () => new THREE.SphereGeometry(5.2, 14, 8, 0, TAU, 0, Math.PI / 2)), pM, s * B.sh, 70.6, 0, body); p.scale.set(1, 0.7, 1); p.rotation.z = -s * 0.3; glowLayer(mesh(SPH(8), E('#f4f8ff', 1.2), s * B.sh, 74, 2.4, body, true)).scale.setScalar(1.2); }
   } else if (chest === 'warden') {
     const pM = M('#8d8070', { flatShading: true, roughness: 1 });
-    for (const s of [-1, 1]) { const p = mesh(geo('pauld', () => new THREE.DodecahedronGeometry(7, 0)), pM, s * 13, 48, 0, body); p.scale.set(1, 0.75, 1); mesh(SPH(8), M('#6f9a3a'), s * 13, 53, 0, body).scale.set(4, 1.5, 4); }
-    glowLayer(mesh(geo('rune', () => new THREE.BoxGeometry(2, 7, 1)), E('#c7f08a', 2), 0, 41, 11.5, body, true));
+    for (const s of [-1, 1]) { const p = mesh(geo('pauld', () => new THREE.DodecahedronGeometry(5.6, 0)), pM, s * (B.sh + 0.6), 71, 0, body); p.scale.set(1, 0.75, 1); mesh(SPH(8), M('#6f9a3a'), s * (B.sh + 0.6), 75, 0, body).scale.set(3.2, 1.2, 3.2); }
+    glowLayer(mesh(geo('rune', () => new THREE.BoxGeometry(1.8, 6, 1)), E('#c7f08a', 2), 0, 59, fz(59) + 0.6, body, true));
   }
   if (chest !== 'demon' && chest !== 'angel') {
-    const capeC = chest === 'mage' ? '#2c1d73' : chest === 'tide' ? '#123c7a' : chest === 'warden' ? '#4a3e30' : chest === 'tempest' ? '#1c5a70' : shade(robeC, 0.6);
-    const capeG = new THREE.PlaneGeometry(24, chest === 'mage' ? 50 : 42, 4, 10); capeG.translate(0, -(chest === 'mage' ? 25 : 21), 0);
-    H.cape = mesh(capeG, M(capeC, { side: THREE.DoubleSide, roughness: 0.85 }), 0, 52, -10, body);
-    H.capeBase = Float32Array.from(capeG.attributes.position.array);
-    if (chest === 'mage') { const edge = mesh(new THREE.PlaneGeometry(24, 2), trimM, 0, -49, 0.2, H.cape); edge.material = trimM; }
+    const capeC = chest === 'mage' ? '#2c1d73' : chest === 'tide' ? '#123c7a' : chest === 'warden' ? '#4a3e30' : chest === 'tempest' ? '#1c5a70' : shade(robeC, 0.62);
+    const len = chest === 'mage' ? 62 : 55, cw = B.sh * 2 - 1;
+    const capeG = new THREE.PlaneGeometry(cw, len, 4, 12); capeG.translate(0, -len / 2, 0);
+    H.cape = mesh(capeG, M(capeC, { side: THREE.DoubleSide, roughness: 0.85 }), 0, 71.4, backZ(70) - 0.5, body);
+    H.capeBase = Float32Array.from(capeG.attributes.position.array); H.capeLen = len;
+    if (chest === 'mage') mesh(new THREE.PlaneGeometry(cw, 2), trimM, 0, -len + 1, -9.2, H.cape, true);
   }
-  // stoneskin rocks, holy shield
+  // stoneskin rocks and the holy shield
   H.skin = new THREE.Group(); body.add(H.skin); H.skin.visible = false;
   for (let i = 0; i < 7; i++) { const r = mesh(geo('pebble', () => new THREE.DodecahedronGeometry(3.4, 0)), rockMat, 0, 0, 0, H.skin); r.userData.a = (i / 7) * TAU; }
   H.shield = new THREE.Mesh(SPH(24), new THREE.MeshBasicMaterial({ color: col('#fff3b0'), transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-  H.shield.scale.setScalar(36); H.shield.position.y = 40; glowLayer(H.shield); H.shield.visible = false; root.add(H.shield);
-  root.traverse((c) => { if (c.isMesh && c.material && c.material.isMeshStandardMaterial && !c.material.emissiveMap && c.material.emissiveIntensity !== undefined && c.material.emissive.getHex() === 0) H.mats.push(c.material); });
-  H.mats = [...new Set(H.mats)];
+  H.shield.scale.setScalar(50); H.shield.position.y = 44; glowLayer(H.shield); H.shield.visible = false; root.add(H.shield);
+  // materials that flash red when hurt (glowing parts and shared materials stay as they are)
+  const mats = new Set();
+  root.traverse((c) => { if (c.isMesh && !c.layers.test(GLOW_ONLY) && c.material && c.material.isMeshStandardMaterial && !c.material.userData.keep) mats.add(c.material); });
+  H.mats = [...mats]; for (const m of H.mats) m.userData.base = m.emissive.clone();
   return H;
 }
+const GLOW_ONLY = new THREE.Layers(); GLOW_ONLY.set(GLOW);
 function buildHat(H, hg, head) {
-  if (!head) {
-    const hatM = M('#3d2d8c', { roughness: 0.85, side: THREE.DoubleSide }), band = M('#e2b85c', { metalness: 0.6, roughness: 0.3 });
-    mesh(geo('brim', () => new THREE.CylinderGeometry(15.5, 16, 1.2, 32)), hatM, 0, 6.2, 0, hg);
-    mesh(geo('hat1', () => new THREE.ConeGeometry(9.6, 17, 24, 1, true)), hatM, 0, 14.5, 0, hg);
-    const tip = mesh(geo('hat2', () => new THREE.ConeGeometry(4.9, 13, 16)), hatM, 0, 25, -3.2, hg); tip.rotation.x = -0.65;
-    const b = mesh(geo('hband', () => new THREE.TorusGeometry(9.1, 1.2, 6, 28)), band, 0, 7.6, 0, hg); b.rotation.x = Math.PI / 2;
-    mesh(geo('hbuckle', () => new THREE.BoxGeometry(3.6, 3, 1)), band, 0, 7.6, 9.3, hg);
-  } else if (head === 'mage') {
+  if (head === 'mage') {
     const hatM = M('#4a32b8', { roughness: 0.7, side: THREE.DoubleSide }), gold = M('#ffd36b', { metalness: 0.7, roughness: 0.25 });
     mesh(geo('brim2', () => new THREE.CylinderGeometry(18.5, 19, 1.2, 36)), M('#2a1d73', { side: THREE.DoubleSide }), 0, 6.2, 0, hg);
     const e = mesh(geo('brimE', () => new THREE.TorusGeometry(18.6, 0.7, 6, 48)), gold, 0, 6.2, 0, hg); e.rotation.x = Math.PI / 2;
@@ -2005,7 +2151,7 @@ function buildHat(H, hg, head) {
     mesh(geo('cap', () => new THREE.SphereGeometry(8.9, 20, 12, 0, TAU, 0, Math.PI * 0.56)), hm, 0, 0.6, 0, hg);
     for (const s of [-1, 1]) { const w = featherWing(s, '#e9f9ff', '#ffe14d', 0.42); w.position.set(s * 8, 3, -1); w.rotation.y = s * 0.6; hg.add(w); }
     const boltM = E('#ffe14d', 2.4);
-    for (let k = 0; k < 3; k++) { const b = glowLayer(mesh(geo('crest', () => new THREE.BoxGeometry(1.3, 4.4, 1.3)), boltM, (k % 2 ? 1 : -1) * 0.9, 9 + k * 3.4, 1, hg, true)); b.rotation.z = k % 2 ? 0.5 : -0.5; }
+    for (let q = 0; q < 3; q++) { const b = glowLayer(mesh(geo('crest', () => new THREE.BoxGeometry(1.3, 4.4, 1.3)), boltM, (q % 2 ? 1 : -1) * 0.9, 9 + q * 3.4, 1, hg, true)); b.rotation.z = q % 2 ? 0.5 : -0.5; }
   } else if (head === 'tide') {
     mesh(geo('cap', () => new THREE.SphereGeometry(8.9, 20, 12, 0, TAU, 0, Math.PI * 0.56)), M('#1e64c8', { metalness: 0.4, roughness: 0.3 }), 0, 0.6, 0, hg);
     const coral = E('#5fd3ff', 1.2);
@@ -2019,45 +2165,66 @@ function buildHat(H, hg, head) {
 }
 let hero = null, heroYaw = 0, heroMove = 0, heroCast = 0;
 function heroGear() { const g = {}; for (const k of SLOTS) g[k] = save.equip[k] ? save.equip[k].set : null; return g; }
+const lerp = (a, b, t) => a + (b - a) * t;
 function animHero(H, o, dt) {
-  // o: { moving, walk, aim, cast, el, glow, hurt, mx, my, dash }
-  const w = o.walk, mv = o.moving;
-  H.body.position.y = Math.abs(Math.sin(w)) * 2.4 * mv + Math.sin(time * 2.2) * 0.6 * (1 - mv);
-  const yaw = H.root.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
-  const fwd = (o.mx * fx + o.my * fz) * mv, side = (o.mx * fz - o.my * fx) * mv;
-  H.body.rotation.x += (fwd * 0.14 + o.cast * 0.05 - H.body.rotation.x) * Math.min(1, dt * 10);
-  H.body.rotation.z += (side * 0.12 - H.body.rotation.z) * Math.min(1, dt * 10);
-  H.boots[0].position.z = 6 + Math.sin(w) * 5 * mv; H.boots[1].position.z = 6 - Math.sin(w) * 5 * mv;
-  H.armL.rotation.x = -o.cast * 1.5 + Math.sin(w) * 0.3 * mv * (1 - o.cast);
-  H.armL.rotation.y = o.cast * 0.35;
-  H.armR.rotation.x = -Math.sin(w) * 0.2 * mv - o.cast * 0.25;
-  H.staff.rotation.x = 0.12 + o.cast * 0.3 + Math.sin(w) * 0.05 * mv;
-  H.staff.position.z = 5 + o.cast * 4;
-  const c = EL[o.el].c;
-  H.crystalMat.color.lerp(col(c), Math.min(1, dt * 8)); H.crystalMat.emissive.copy(H.crystalMat.color);
+  // o: { moving, walk, cast, el, glow, hurt, mx, my, dash }
+  const w = o.walk, mv = o.moving, c = o.cast, kk = Math.min(1, dt * 12);
+  const yaw = H.root.rotation.y, fx = Math.sin(yaw), fzz = Math.cos(yaw);
+  const fwd = (o.mx * fx + o.my * fzz) * mv, side = (o.mx * fzz - o.my * fx) * mv;
+  const ph = fwd < -0.3 ? -w : w;
+  H.body.position.y = (Math.abs(Math.cos(ph)) - 0.6) * 1.3 * mv + Math.sin(time * 2) * 0.2 * (1 - mv);
+  H.body.rotation.x += (fwd * 0.08 + c * 0.04 - H.body.rotation.x) * kk;
+  H.body.rotation.z += (-side * 0.06 - H.body.rotation.z) * kk;
+  H.legs.forEach((L, i) => {
+    const p = ph + (i ? Math.PI : 0), th = -Math.sin(p) * 0.48 * mv, kn = (0.05 + 0.85 * Math.max(0, Math.cos(p))) * mv;
+    L.hip.rotation.x = th; L.knee.rotation.x = kn; L.ank.rotation.x = -(th + kn) * 0.75;
+  });
+  if (H.skirt) H.skirt.rotation.z = Math.sin(ph) * 0.025 * mv;
+  // left arm: swings when walking, rises to cast
+  const C = H.armC, sw = Math.sin(ph) * 0.38 * mv;
+  C.sh.rotation.set(lerp(sw, -1.05, c), lerp(0, -0.25, c), lerp(-0.1, 0.25, c));
+  C.el.rotation.x = lerp(-0.22 - 0.2 * mv, -0.08, c);
+  C.hand.rotation.x = lerp(0.05, -1.0, c);
+  for (const f of C.fingers) f.rotation.z = lerp(0.45, 0.08, c);
+  // right arm grips the staff
+  const S = H.armS;
+  S.sh.rotation.set(-0.16 - Math.sin(ph) * 0.12 * mv - c * 0.22, 0, 0.12);
+  S.el.rotation.x = -0.95 + c * 0.1;
+  S.hand.rotation.set(0.2, 0, 0);
+  for (const f of S.fingers) f.rotation.z = -1.35;
+  H.head.rotation.x = -c * 0.08;
+  H.root.updateMatrixWorld(true);
+  H.grip.getWorldPosition(tmpV2); H.body.worldToLocal(tmpV2);
+  H.staff.position.copy(tmpV2);
+  H.staff.rotation.set(0.04 + c * 0.22 + Math.sin(ph) * 0.04 * mv, 0, -0.04);
+  const cc = EL[o.el].c;
+  H.crystalMat.color.lerp(col(cc), Math.min(1, dt * 8)); H.crystalMat.emissive.copy(H.crystalMat.color);
   H.crystalMat.emissiveIntensity = 1.5 + o.glow * 4 + Math.sin(time * 5) * 0.2;
   H.gemMat.color.copy(H.crystalMat.color); H.gemMat.emissive.copy(H.crystalMat.color);
   H.halo.material.color.copy(H.crystalMat.color);
-  const hs = 30 + o.glow * 90 + Math.sin(time * 4) * 3; H.halo.scale.set(hs, hs, 1);
+  const hs = 28 + o.glow * 90 + Math.sin(time * 4) * 3; H.halo.scale.set(hs, hs, 1);
   H.crystal.rotation.y += dt * 2.2;
-  H.motes.forEach((m, k) => { const a = time * 3 + k * 2.1; m.position.set(Math.cos(a) * 7, 76 + Math.sin(a * 1.3) * 3, Math.sin(a) * 7); m.material.color.copy(H.crystalMat.color); m.material.emissive.copy(H.crystalMat.color); });
+  H.motes.forEach((m, q) => { const a = time * 3 + q * 2.1; m.position.set(Math.cos(a) * 6.5, 55 + Math.sin(a * 1.3) * 3, Math.sin(a) * 6.5); m.material.color.copy(H.crystalMat.color); m.material.emissive.copy(H.crystalMat.color); });
   if (H.haloRing) H.haloRing.position.y = 17 + Math.sin(time * 2.5) * 1.2;
   for (const wg of H.wings) wg.obj.rotation.y = wg.base + Math.sin(time * wg.spd) * wg.amp * wg.side + (mv ? wg.side * 0.15 : 0);
   if (H.cape) {
-    const p = H.cape.geometry.attributes.position, b = H.capeBase, sp = mv * 6 + (o.dash ? 10 : 0);
-    for (let i = 0; i < p.count; i++) { const y = b[i * 3 + 1], u = -y / 45; p.array[i * 3 + 2] = -(u ** 1.5) * (3 + sp) + Math.sin(time * 6 + u * 4 + b[i * 3] * 0.1) * 1.6 * u; }
+    const p = H.cape.geometry.attributes.position, b = H.capeBase, sp = mv * 6 + (o.dash ? 10 : 0), L = H.capeLen;
+    for (let i = 0; i < p.count; i++) { const u = -b[i * 3 + 1] / L; p.array[i * 3 + 2] = -u * 9 - (u ** 1.5) * (2 + sp) + Math.sin(time * 6 + u * 4 + b[i * 3] * 0.1) * 1.4 * u; }
     p.needsUpdate = true; H.cape.geometry.computeVertexNormals();
   }
   if (H.scarf) {
     const p = H.scarf.geometry.attributes.position, b = H.scarfBase;
-    for (let i = 0; i < p.count; i++) { const u = -b[i * 3 + 1] / 34; p.array[i * 3 + 2] = -u * (6 + mv * 10) + Math.sin(time * 9 + u * 5) * 3 * u; p.array[i * 3] = b[i * 3] + Math.sin(time * 7 + u * 4) * 2 * u; }
+    for (let i = 0; i < p.count; i++) { const u = -b[i * 3 + 1] / 30; p.array[i * 3 + 2] = -u * (6 + mv * 10) + Math.sin(time * 9 + u * 5) * 3 * u; p.array[i * 3] = b[i * 3] + Math.sin(time * 7 + u * 4) * 2 * u; }
     p.needsUpdate = true;
   }
-  for (const m of H.mats) { if (o.hurt > 0) { m.emissive.setRGB(o.hurt * 2, 0.05, 0.1); } else if (m.emissive.r > 0) m.emissive.setRGB(0, 0, 0); }
+  if (o.hurt > 0 || H.hurtOn) {
+    for (const m of H.mats) { const b = m.userData.base; m.emissive.setRGB(b.r + o.hurt * 1.6, b.g + o.hurt * 0.04, b.b + o.hurt * 0.08); }
+    H.hurtOn = o.hurt > 0;
+  }
 }
 function syncHero(dt) {
-  const gear = heroGear(), key = gearKey(gear);
-  if (!hero || hero.key !== key) { if (hero) { scene.remove(hero.root); disposeTree(hero.root); } hero = makeHero(gear); scene.add(hero.root); }
+  const gear = heroGear(), look = heroLook(), key = gearKey(gear) + '|' + lookKey(look);
+  if (!hero || hero.key !== key) { if (hero) { scene.remove(hero.root); disposeTree(hero.root); } hero = makeHero(gear, look); scene.add(hero.root); }
   const H = hero;
   H.root.visible = !(P.dead && state !== 'title');
   H.root.position.set(P.x, 0, P.y);
@@ -2068,7 +2235,7 @@ function syncHero(dt) {
   const el = P.bending ? save.el : P.glow > 0 ? P.glowEl : save.el;
   animHero(H, { moving: heroMove, walk: P.walk, cast: heroCast, el, glow: P.glow, hurt: Math.max(0, P.hurtT) * 4, mx: P.mx, my: P.my, dash: !!P.dash }, dt);
   H.skin.visible = P.skinT > 0;
-  if (H.skin.visible) H.skin.children.forEach((r, i) => { const a = r.userData.a + time * 2.4; r.position.set(Math.cos(a) * 26, 22 + Math.sin(time * 3 + i) * 12, Math.sin(a) * 26); r.rotation.x += dt * 3; });
+  if (H.skin.visible) H.skin.children.forEach((r, i) => { const a = r.userData.a + time * 2.4; r.position.set(Math.cos(a) * 28, 30 + Math.sin(time * 3 + i) * 16, Math.sin(a) * 28); r.rotation.x += dt * 3; });
   H.shield.visible = P.shield > 0; if (H.shield.visible) H.shield.material.opacity = 0.12 + Math.sin(time * 5) * 0.04;
   H.crystal.getWorldPosition(tmpV);
   addLight(tmpV.x, tmpV.z, tmpV.y, EL[el].c, 1.4 + P.glow * 6 + (P.bending ? 1.5 : 0), 240);
@@ -2547,28 +2714,40 @@ function clearWorld3D() {
   vfx.length = 0; scorchN = 0;
 }
 
-// ---------- The hero preview in the bag ----------
-let dollR = null, dollScene = null, dollCam = null, dollHero = null;
-function drawDoll() {
-  const c = $('doll');
-  if (!dollR) {
-    try { dollR = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true }); } catch (e) { dollR = false; }
-    if (!dollR) return;
-    dollR.outputEncoding = THREE.sRGBEncoding; dollR.toneMapping = THREE.ACESFilmicToneMapping; dollR.toneMappingExposure = 1.3;
-    dollR.setPixelRatio(1); dollR.setSize(c.width, c.height, false); dollR.setClearColor(0x000000, 0);
-    dollScene = new THREE.Scene();
-    const k = new THREE.DirectionalLight(0xfff0dd, 1.4); k.position.set(60, 120, 120);
-    const rim = new THREE.DirectionalLight(0xb48cff, 1.2); rim.position.set(-80, 60, -100);
-    dollScene.add(new THREE.HemisphereLight(0xc8d0ff, 0x2a1a3a, 0.9), k, rim);
-    dollCam = new THREE.PerspectiveCamera(30, c.width / c.height, 10, 1000); dollCam.position.set(0, 74, 250); dollCam.lookAt(0, 54, 0);
+// ---------- Hero previews: the bag's doll and the character creator, on slow turntables ----------
+const previews = {};
+function drawPreview(id, gear, look, o) {
+  let pv = previews[id];
+  const c = $(id);
+  if (!pv) {
+    pv = previews[id] = { r: null, hero: null, drag: 0 };
+    try { pv.r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true }); } catch (e) { pv.r = null; }
+    if (pv.r) {
+      pv.r.outputEncoding = THREE.sRGBEncoding; pv.r.toneMapping = THREE.ACESFilmicToneMapping; pv.r.toneMappingExposure = 1.3;
+      pv.r.setPixelRatio(1); pv.r.setSize(c.width, c.height, false); pv.r.setClearColor(0x000000, 0);
+      pv.scene = new THREE.Scene();
+      const key = new THREE.DirectionalLight(0xfff0dd, 1.45); key.position.set(70, 130, 130);
+      const rim = new THREE.DirectionalLight(0xb48cff, 1.1); rim.position.set(-90, 70, -110);
+      const fill = new THREE.PointLight(0xffe2c8, 0.5, 400); fill.position.set(-60, 90, 120);
+      pv.scene.add(new THREE.HemisphereLight(0xc8d0ff, 0x2a1a3a, 0.85), key, rim, fill);
+      pv.cam = new THREE.PerspectiveCamera(o.fov || 30, c.width / c.height, 10, 1200);
+      pv.cam.position.set(0, o.y + 18, o.d); pv.cam.lookAt(0, o.y, 0);
+      let px = null;
+      c.addEventListener('pointerdown', (e) => { px = e.clientX; try { c.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } });
+      c.addEventListener('pointermove', (e) => { if (px === null) return; pv.drag += (e.clientX - px) * 0.012; px = e.clientX; });
+      const up = () => { px = null; };
+      c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    }
   }
-  if (dollR === false) return;
-  const gear = heroGear(), key = gearKey(gear);
-  if (!dollHero || dollHero.key !== key) { if (dollHero) { dollScene.remove(dollHero.root); disposeTree(dollHero.root); } dollHero = makeHero(gear); dollScene.add(dollHero.root); }
-  dollHero.root.rotation.y = Math.sin(time * 0.6) * 0.6;
-  animHero(dollHero, { moving: 0, walk: time * 2, cast: 0, el: save.el, glow: 0, hurt: 0, mx: 0, my: 0, dash: false }, 1 / 60);
-  dollR.render(dollScene, dollCam);
+  if (!pv.r) return;
+  const key = gearKey(gear) + '|' + lookKey(look);
+  if (!pv.hero || pv.hero.key !== key) { if (pv.hero) { pv.scene.remove(pv.hero.root); disposeTree(pv.hero.root); } pv.hero = makeHero(gear, look); pv.scene.add(pv.hero.root); }
+  const t = performance.now() / 1000;
+  pv.hero.root.rotation.y = Math.sin(t * 0.5) * 0.55 + pv.drag;
+  animHero(pv.hero, { moving: 0, walk: 0, cast: 0, el: save.el, glow: 0, hurt: 0, mx: 0, my: 0, dash: false }, 1 / 60);
+  pv.r.render(pv.scene, pv.cam);
 }
+function drawDoll() { drawPreview('doll', heroGear(), heroLook(), { y: 54, d: 245 }); }
 // ---------- Sound ----------
 let AC = null, master = null, noiseBuf = null;
 const lastS = {};
@@ -2634,7 +2813,7 @@ function sfx(name) {
 }
 
 // ---------- Sheets ----------
-const SHEETS = ['bag', 'book', 'shop', 'between', 'pause', 'dead'];
+const SHEETS = ['look', 'bag', 'book', 'shop', 'between', 'pause', 'dead'];
 const sheetStack = [];
 function showSheets() { for (const id of SHEETS) $(id).hidden = true; sheetStack.length = 0; }
 function refreshSheet(id) { if (id === 'bag') renderBag(); else if (id === 'book') renderBook(); else if (id === 'shop') renderShop(); }
@@ -2666,7 +2845,8 @@ function pauseGame() { if (state !== 'play') return; state = 'paused'; openSheet
 function resume() { showSheets(); if (state === 'paused' || state === 'menu') state = 'play'; if (document.activeElement) document.activeElement.blur(); }
 function onEscape() {
   const top = sheetStack[sheetStack.length - 1];
-  if (top === 'pause') resume();
+  if (top === 'look') closeLook();
+  else if (top === 'pause') resume();
   else if (top === 'bag' || top === 'book' || top === 'shop') closeSheet();
   else if (!top && state === 'play') pauseGame();
 }
@@ -3018,13 +3198,44 @@ function toTitle() {
   boss = null; waveQueue = []; P = newPlayer();
   $('title').hidden = false; $('play').textContent = 'Continue'; $('fresh').hidden = false; $('play').focus();
 }
-$('play').addEventListener('click', startGame);
+$('play').addEventListener('click', () => { if (save.look) startGame(); else openLook(startGame); });
+
+// ---------- Character creator ----------
+let lookDraft = null, lookThen = null;
+function openLook(then, from) {
+  unlock();
+  lookDraft = Object.assign({}, from || save.look || DEF_LOOK); lookThen = then || null;
+  $('lookTitle').textContent = then ? 'Create your mage' : 'Appearance';
+  $('lookGo').textContent = then ? 'Begin' : 'Done';
+  $('lookNote').hidden = !then;
+  $('title').hidden = true;
+  renderLook();
+  openSheet('look');
+}
+function closeLook() { closeSheet(); if (state === 'title' && !sheetStack.length) { $('title').hidden = false; $('play').focus(); } }
+function renderLook() {
+  for (const b of $('lkG').children) b.setAttribute('aria-pressed', String(b.dataset.g === lookDraft.g));
+  [...$('lkSkin').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === lookDraft.skin)));
+  [...$('lkHair').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === lookDraft.hair)));
+}
+function drawLook() { if (lookDraft) drawPreview('lookCv', heroGear(), lookDraft, { y: 56, d: 228, fov: 30 }); }
+for (const b of $('lkG').children) b.addEventListener('click', () => { lookDraft.g = b.dataset.g; renderLook(); sfx('pickup'); });
+SKINS.forEach((c, i) => { const b = document.createElement('button'); b.style.background = c; b.setAttribute('aria-label', 'Skin tone ' + (i + 1)); b.addEventListener('click', () => { lookDraft.skin = i; renderLook(); }); $('lkSkin').append(b); });
+HAIRS.forEach((c, i) => { const b = document.createElement('button'); b.style.background = c; b.setAttribute('aria-label', HAIR_NAMES[i] + ' hair'); b.addEventListener('click', () => { lookDraft.hair = i; renderLook(); }); $('lkHair').append(b); });
+$('lookX').addEventListener('click', closeLook);
+$('lookGo').addEventListener('click', () => {
+  save.look = Object.assign({}, lookDraft); persist(); sfx('pickup');
+  const then = lookThen; lookThen = null;
+  if (then) { showSheets(); then(); } else closeSheet();
+});
+$('lookBtn').addEventListener('click', () => openLook(null));
 let freshArm = 0;
 $('fresh').addEventListener('click', () => {
   const b = $('fresh');
   if (performance.now() - freshArm > 3000) { freshArm = performance.now(); b.textContent = 'Tap again to erase your hero'; setTimeout(() => { b.textContent = 'New game'; }, 3000); return; }
+  const prev = save.look;
   save = freshSave(); persist(); b.textContent = 'New game';
-  startGame();
+  openLook(startGame, prev);
 });
 
 // ---------- Main loop ----------
@@ -3035,6 +3246,7 @@ function frame(now) {
   update(dt);
   adaptQuality(now);
   render3D(dt);
+  if (sheetStack[sheetStack.length - 1] === 'look') drawLook();
   hud();
   requestAnimationFrame(frame);
 }
@@ -3060,6 +3272,7 @@ window.__rw = {
   setWave(w, r) { save.wave = w; if (r !== undefined) save.realm = r; },
   give(n, minR) { for (let i = 0; i < n; i++) save.bag.push(makeItem(stageOf(), minR || 0)); },
   gold(n) { save.gold += n; },
+  preview(id, look, o) { drawPreview(id, heroGear(), look, o); },
   spawn(type, x, y) {
     const f = makeFoe(type === 'boss' ? 'slime' : type, x, y);
     if (type === 'boss') { const B = REALMS[save.realm].boss; Object.assign(f, { type: 'boss', boss: true, look: B, el: B.el, r: 46, ai: 'boss', pattern: 0, patT: 99, charge: null }); }
