@@ -83,6 +83,9 @@ kbd{font:700 12px Barlow,sans-serif;border:1px solid var(--line);border-bottom-w
 .touch .boost{width:84px;background:var(--cyan);color:var(--plum);font-size:17px}
 .touch .drift{width:80px;background:var(--gold);color:var(--plum);font-size:17px}
 .touch .pair{display:flex;gap:10px}
+.touch .stack{display:grid;gap:8px}
+.touch .stack .pair button{height:54px}
+.touch .gas{width:auto;background:#7dff8a;color:var(--plum);font-size:20px}
 
 /* Overlays */
 .overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgb(42 22 51/.42);padding:16px}
@@ -120,7 +123,7 @@ kbd{font:700 12px Barlow,sans-serif;border:1px solid var(--line);border-bottom-w
     <label id="numrow" class="numrow" hidden>Race number <input id="num" type="number" min="0" max="99" inputmode="numeric"></label></div>
   <div class="sec"><h2>Game mode</h2><div id="modes" class="modes"></div></div>
   <button id="start" class="go">RACE</button>
-  <p class="keys"><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> steer · hold <kbd>Shift</kbd> while turning to drift, let go for a turbo · <kbd>Space</kbd> nitro · <kbd>↓</kbd> brake · <kbd>P</kbd> pause. On a phone, hold the arrows or drag across the screen.</p>
+  <p class="keys">Hold <kbd>W</kbd> or <kbd>↑</kbd> to drive, <kbd>S</kbd> or <kbd>↓</kbd> to brake · <kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> steer, the track won't turn for you · hold <kbd>Shift</kbd> while turning to drift, let go for a turbo · <kbd>Space</kbd> nitro · <kbd>P</kbd> pause. On a phone, hold GAS and steer with the arrows or by dragging.</p>
 </section>
 
 <div id="hud" class="hud" hidden>
@@ -136,7 +139,7 @@ kbd{font:700 12px Barlow,sans-serif;border:1px solid var(--line);border-bottom-w
 
 <div id="touch" class="touch" hidden>
   <div class="pair"><button id="tLeft" aria-label="Left">◀</button><button id="tRight" aria-label="Right">▶</button></div>
-  <div class="pair"><button id="tDrift" class="drift">DRIFT</button><button id="tBoost" class="boost">NITRO</button></div>
+  <div class="stack"><div class="pair"><button id="tDrift" class="drift">DRIFT</button><button id="tBoost" class="boost">NITRO</button></div><button id="tGas" class="gas" aria-label="Gas">GAS</button></div>
 </div>
 
 <div id="pause" class="overlay" hidden><div class="card"><h2>Paused</h2>
@@ -715,7 +718,7 @@ let orbit = 0, tw = 0, camX = 0;
 // Free steering: yaw is the heading off the track direction; drifting charges a turbo.
 let yaw = 0, steerIn = 0, driftDir = 0, driftSide = 0, driftAmt = 0, charge = 0, tier = 0, hopT = 0, turboT = 0, wallT = 0;
 const offroad = false;
-const held = { left: false, right: false, brake: false, drift: false };
+const held = { left: false, right: false, brake: false, drift: false, gas: false };
 let dragSteer = null;
 function releaseAll() { for (const k in held) held[k] = false; dragSteer = null; }
 function resetDrive() { sCar = 0; carX = 0; camX = 0; yaw = 0; spin = 0; steerIn = 0; driftDir = 0; driftSide = 0; driftAmt = 0; charge = 0; tier = 0; hopT = 0; turboT = 0; wallT = 0; releaseAll(); clearSparks(); }
@@ -847,11 +850,14 @@ function step(dt) {
   if (state === 'play') {
     elapsed += dt;
     boostT = Math.max(0, boostT - dt); turboT = Math.max(0, turboT - dt); invuln = Math.max(0, invuln - dt);
-    // Floor it: a hard launch to 200 km/h, then a pull up to the mode's top speed
+    // Only the gas drives you: a hard launch to 200 km/h, then a pull up to the mode's top speed.
+    // Off the gas the car coasts to a stop; the brake stops it fast. Boosts push even off the gas.
     const top = Math.min(MODE.max, MODE.base + elapsed * MODE.accel);
-    const cap = top * (boostT > 0 ? 1.32 : turboT > 0 ? 1.16 : 1) * (held.brake ? 0.45 : 1);
-    if (speed < cap) speed = Math.min(cap, speed + (speed < V200 ? LAUNCH : 3 + (cap - speed) * 1.4) * dt);
-    else speed += (cap - speed) * (1 - Math.exp(-dt * (held.brake ? 2.5 : 1.6)));
+    const cap = top * (boostT > 0 ? 1.32 : turboT > 0 ? 1.16 : 1);
+    const driving = (held.gas || boostT > 0 || turboT > 0) && !held.brake;
+    if (driving && speed < cap) speed = Math.min(cap, speed + (speed < V200 ? LAUNCH : 3 + (cap - speed) * 1.4) * dt);
+    else if (driving) speed += (cap - speed) * (1 - Math.exp(-dt * 1.6));
+    else speed = Math.max(0, speed - (held.brake ? 32 : 5 + speed * 0.07) * dt);
     distance += speed * dt;
     score += speed * dt * 0.25 * (MODE.mult || 1);
     if (MODE.time) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; updateHud(); endRace('time'); return; } }
@@ -870,33 +876,36 @@ function step(dt) {
   // Steer freely with momentum; hold drift while turning to charge a turbo
   const want = playing ? (dragSteer !== null ? dragSteer : (held.right ? 1 : 0) - (held.left ? 1 : 0)) : 0;
   steerIn += (want - steerIn) * (1 - Math.exp(-dt * 10));
-  const maxYaw = 0.42 * Math.min(1, Math.max(0.3, 34 / Math.max(speed, 1)));
+  // How fast the car can turn: nothing when stopped, enough at top speed for the tightest curve
+  const turnRate = Math.min(1, speed / 18) * Math.max(1.15, 1.8 - speed * 0.008);
   if (playing && held.drift && !driftDir && Math.abs(want) > 0.3 && speed > 16 && hopT <= 0) startDrift(Math.sign(want));
   if (driftDir && (!held.drift || !playing)) endDrift(playing);
-  let target = steerIn * maxYaw;
+  let rate = steerIn * turnRate;
   if (driftDir) {
-    target = (driftDir * 0.35 + steerIn * 0.75) * maxYaw;
+    rate = (driftDir * 0.45 + steerIn * 0.85) * turnRate;
     charge += dt * (0.7 + 0.6 * Math.max(0, steerIn * driftDir) + 0.3 * Math.abs(steerIn));
     const nt = charge > 2.6 ? 3 : charge > 1.6 ? 2 : charge > 0.75 ? 1 : 0;
     if (nt > tier) { tier = nt; audio.blip(330 + nt * 200); }
   }
-  yaw += (target - yaw) * (1 - Math.exp(-dt * (Math.abs(want) > 0.05 || driftDir ? 6 : 3.5)));
+  yaw += rate * dt;
   driftAmt += ((driftDir ? 1 : 0) - driftAmt) * (1 - Math.exp(-dt * 9));
   hopT = Math.max(0, hopT - dt);
   const slide = driftSide * driftAmt;
 
   if (racing) {
     frameAt(sCar, F);
-    // Curves push the car wide unless you steer (a drift holds the line better)
-    carX += (Math.sin(yaw) * speed + F.curv * speed * speed * 0.035 * (1 - 0.6 * driftAmt)) * dt;
+    // The car keeps its own heading; when the track bends, you have to steer with it
+    const ds = Math.cos(yaw) * speed * dt;
+    yaw = Math.max(-1.3, Math.min(1.3, yaw + F.curv * ds));
+    carX += Math.sin(yaw) * speed * dt;
     const before = sCar;
-    sCar = wrapS(sCar + Math.cos(yaw) * speed * dt);
+    sCar = wrapS(sCar + ds);
     if (playing && sCar < before - TRK.L / 2) { lap += 1; popText('LAP ' + lap); audio.blip(990); }
     const limit = HALF - 0.2 - main.w / 2;
     if (Math.abs(carX) > limit) {
       carX = Math.sign(carX) * limit;
-      if (Math.sign(yaw) === Math.sign(carX)) yaw *= -0.3;
-      if (playing && wallT <= 0) { speed *= 0.86; wallT = 0.5; audio.bump(); shake = reduced ? 0 : 0.25; }
+      if (Math.sign(yaw) === Math.sign(carX)) yaw = -Math.sign(carX) * 0.04;
+      if (playing && wallT <= 0) { speed *= 0.88; wallT = 0.5; audio.bump(); shake = reduced ? 0 : 0.25; }
     }
     wallT = Math.max(0, wallT - dt);
     frameAt(sCar, F);
@@ -970,7 +979,7 @@ function step(dt) {
     camera.fov = 50;
   } else {
     const k = 1 - Math.exp(-dt * 6);
-    const camYaw = yaw * 0.7 + slide * 0.1;
+    const camYaw = Math.max(-0.5, Math.min(0.5, yaw * 0.7)) + slide * 0.1;
     camX += (carX * 0.85 - Math.sin(camYaw) * 4 - camX) * k;
     frameAt(sCar - 8.5 - speed * 0.02, C1); frameAt(sCar + 14, C2);
     camera.position.copy(C1.P).addScaledVector(C1.S, camX).addScaledVector(C1.U, 3.4);
@@ -1073,7 +1082,7 @@ $('toGarage2').addEventListener('click', toGarage);
 $('pauseBtn').addEventListener('click', pause);
 
 // ---------- Controls ----------
-const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'brake', KeyS: 'brake', ShiftLeft: 'drift', ShiftRight: 'drift', KeyX: 'drift' };
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ShiftLeft: 'drift', ShiftRight: 'drift', KeyX: 'drift' };
 // Test hook and simple tap steering: lean one way for a moment.
 function steer(dir, ms) { dragSteer = dir; clearTimeout(steer.t); steer.t = setTimeout(() => { dragSteer = null; }, ms || 300); }
 addEventListener('keydown', (e) => {
@@ -1083,7 +1092,7 @@ addEventListener('keydown', (e) => {
   if (state === 'over') { if (k === 'r' || k === 'R') newRace(); if (k === 'Escape') toGarage(); return; }
   if (state === 'paused') { if (k === 'p' || k === 'P' || k === 'Escape') resume(); return; }
   if (KEYS[e.code]) { e.preventDefault(); held[KEYS[e.code]] = true; }
-  else if (k === ' ' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (!e.repeat) useNitro(); }
+  else if (k === ' ' || e.code === 'KeyE') { e.preventDefault(); if (!e.repeat) useNitro(); }
   else if (k === 'p' || k === 'P' || k === 'Escape') pause();
 });
 addEventListener('keyup', (e) => { if (KEYS[e.code]) held[KEYS[e.code]] = false; });
@@ -1092,7 +1101,7 @@ function hold(id, name) {
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (err) {} held[name] = true; });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { held[name] = false; });
 }
-hold('tLeft', 'left'); hold('tRight', 'right'); hold('tDrift', 'drift');
+hold('tLeft', 'left'); hold('tRight', 'right'); hold('tDrift', 'drift'); hold('tGas', 'gas');
 $('tBoost').addEventListener('pointerdown', (e) => { e.preventDefault(); useNitro(); });
 // Drag across the screen to steer; flick up for nitro.
 let drag = null;
@@ -1193,7 +1202,7 @@ toGarage();
 camera.position.set(0, 2.7, 7.5);
 frame();
 if (document.fonts) document.fonts.ready.then(() => { if (cfg.decal === 'number') rebuildCar(); });
-window.__dune = { get state() { return state; }, get score() { return score; }, get lives() { return lives; }, get speed() { return speed; }, get things() { return things.length; }, get carX() { return carX; }, get s() { return sCar; }, get lap() { return lap; }, get kmh() { return speed * 3.6; }, get hazards() { return hazards.length; }, get trackLength() { return TRK.L; }, warp(v) { sCar = wrapS(v); }, get hazardS() { return hazards.map((h) => Math.round(h.s)); }, get yaw() { return yaw; }, get tier() { return tier; }, get drifting() { return driftDir !== 0; }, get offroad() { return offroad; }, steer, useNitro };
+window.__dune = { get state() { return state; }, get score() { return score; }, get lives() { return lives; }, get speed() { return speed; }, get things() { return things.length; }, get carX() { return carX; }, get s() { return sCar; }, get lap() { return lap; }, get kmh() { return speed * 3.6; }, get curv() { return frameAt(sCar, mkFrame()).curv; }, get hazards() { return hazards.length; }, get trackLength() { return TRK.L; }, warp(v) { sCar = wrapS(v); }, get hazardS() { return hazards.map((h) => Math.round(h.s)); }, get yaw() { return yaw; }, get tier() { return tier; }, get drifting() { return driftDir !== 0; }, get offroad() { return offroad; }, steer, useNitro };
 }
 }
 </script>
