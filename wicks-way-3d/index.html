@@ -671,7 +671,13 @@ function makeModel(e, T) {
   switch (e.k) {
     case 'fly': part(SPH, emi('#fff3b0', 2.2), 0, 0, 0, 3.5, 3.5, 3.5, g3, true); g3.add(halo('#ffe680', 36, 0.75)); M.w = [part(SPH, mat('#ffffff', { transparent: true, opacity: 0.6 }), -3, 3, 0, 3, 1, 4, g3, true), part(SPH, mat('#ffffff', { transparent: true, opacity: 0.6 }), 3, 3, 0, 3, 1, 4, g3, true)]; break;
     case 'gem': M.s = part(geo('oct', () => new THREE.OctahedronGeometry(1, 0)), mat('#5fd8f0', { emissive: col3('#2aa8d0'), emissiveIntensity: 0.9, roughness: 0.1, metalness: 0.3 }), 0, 0, 0, 10, 14, 10, g3); g3.add(halo('#7ff0ff', 70, 0.5)); break;
-    case 'spring': part(CYL, mat('#f2e6d0'), 16, -6, 0, 5, 12, 5, g3); M.cap = part(geo('hemi', () => new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2)), mat('#e04a3a', { roughness: 0.5 }), 16, 0, 0, 17, 11, 17, g3); for (const [a, b] of [[-7, 6], [5, -6], [8, 8], [-2, -9]]) part(SPH, mat('#fff4e0'), a, 7, b, 2.6, 1.6, 2.6, M.cap, true).position.set(a / 17, 0.75, b / 17); break;
+    case 'spring': {
+      part(CYL, mat('#f2e6d0', { roughness: 0.6 }), 16, 6, 0, 5, 12, 5, g3);
+      M.cap = part(geo('hemi', () => new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2)), mat('#e04a3a', { roughness: 0.45 }), 16, 12, 0, 17, 11, 17, g3);
+      part(CYL, mat('#e8d8c0', { roughness: 0.7 }), 0, 0.02, 0, 0.98, 0.06, 0.98, M.cap, true);
+      for (const [a, b] of [[-0.45, 0.35], [0.3, -0.4], [0.5, 0.45], [-0.1, -0.6], [0, 0.1]]) { const y = Math.sqrt(Math.max(0, 1 - a * a - b * b)); const sp = part(SPH, mat('#fff4e0', { roughness: 0.6 }), a, y, b, 2.8 / 17, 1.2 / 11, 2.8 / 17, M.cap, true); sp.lookAt(a * 2, y * 2, b * 2); }
+      break;
+    }
     case 'check': part(CYL, mat('#5a3a22'), 0, 25, 0, 2.5, 50, 2.5, g3); part(BOX, mat('#5a3a22'), 6, 49, 0, 14, 3, 3, g3); M.lamp = part(BOX, new THREE.MeshStandardMaterial({ color: col3('#6a5a4a'), emissive: col3('#ffc65a'), emissiveIntensity: 0, roughness: 0.5 }), 10, 35, 0, 11, 14, 11, g3); M.h = halo('#ffc65a', 140, 0); M.h.position.set(10, 35, 0); g3.add(M.h); break;
     case 'exit': part(CYL, mat('#4a3a30'), 0, 7, 0, 22, 14, 22, g3); part(BOX, mat('#3a2416'), 0, 26, 0, 30, 4, 30, g3); part(BOX, mat('#3a2416'), 0, 68, 0, 30, 4, 30, g3); part(BOX, emi('#ffd27a', 1.4), 0, 47, 0, 24, 38, 24, g3); part(CONE, mat('#3a2416'), 0, 80, 0, 22, 18, 22, g3); M.h = halo('#ffc65a', 260, 0.55); M.h.position.y = 50; g3.add(M.h); break;
     case 'beetle': M.body = part(geo('hemi', () => new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2)), mat('#3f7a3a', { roughness: 0.35, metalness: 0.2 }), 0, 4, 0, 15, 14, 12, g3); part(SPH, mat('#26321f'), 12, 8, 0, 6, 5, 6, g3); part(SPH, mat('#ffffff'), 16, 10, 4, 1.5, 1.5, 1.5, g3, true); part(SPH, mat('#ffffff'), 16, 10, -4, 1.5, 1.5, 1.5, g3, true); M.legs = [-1, 0, 1].map((i) => part(CYL, mat('#1e2a1e'), i * 8, 2, 11, 1.2, 8, 1.2, g3)); break;
@@ -720,6 +726,24 @@ function syncModels(dt) {
 function clearModels() { for (const [, M] of models) scene.remove(M.g); models.clear(); }
 
 // ---------- Wick, a fox in 3D, posed by the same animation as the 2D game ----------
+// The tail: a lathe with a bushy profile, bent along a gentle arc, orange fading to a cream tip
+const TAIL_L = 22, TAIL_CURL = 0.75, TAIL_RC = TAIL_L / TAIL_CURL;
+const TAIL_TIP = new THREE.Vector3(TAIL_RC - TAIL_RC * Math.cos(TAIL_CURL), TAIL_RC * Math.sin(TAIL_CURL), 0);
+function tailGeo() {
+  return geo('tail', () => {
+    const pts = [];
+    for (let i = 0; i <= 20; i++) { const s = i / 20, r = s < 1 ? 1.9 + 4.4 * Math.sin(Math.PI * Math.pow(s, 0.8)) * (1 - 0.25 * s) : 0; pts.push(new THREE.Vector2(Math.max(0.01, r), s * TAIL_L)); }
+    const g3 = new THREE.LatheGeometry(pts, 28), p = g3.attributes.position, cols = new Float32Array(p.count * 3);
+    const o = col3('#e0702a'), c = col3('#fbe3c8'), tmp = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), th = (y / TAIL_L) * TAIL_CURL;
+      p.setXYZ(i, TAIL_RC - (TAIL_RC - x) * Math.cos(th), (TAIL_RC - x) * Math.sin(th), z);
+      tmp.copy(o).lerp(c, clamp((y / TAIL_L - 0.72) / 0.14, 0, 1)); cols[i * 3] = tmp.r; cols[i * 3 + 1] = tmp.g; cols[i * 3 + 2] = tmp.b;
+    }
+    g3.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g3.computeVertexNormals();
+    return g3;
+  });
+}
 let fox = null;
 function makeFox() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
@@ -739,8 +763,9 @@ function makeFox() {
     part(CYL, dark, 0, -3.4, 0, 1.4, 7, 1.4, knee); part(SPH, dark, 1.2, -7, 0, 2.3, 1.4, 1.8, knee);
     F.legs.push({ hip, knee, front: L.front, near: L.z > 0, o: 0 });
   }
-  F.tail = [];
-  for (let i = 0; i < 7; i++) { const s = i / 6, r = 2.6 + 4 * Math.sin(Math.PI * Math.min(1, s * 1.05)); F.tail.push(part(SPH, i >= 5 ? cream : orange, 0, 0, 0, r, r, r, root)); }
+  F.tail = new THREE.Group(); root.add(F.tail);
+  F.tailMesh = new THREE.Mesh(tailGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })); F.tailMesh.castShadow = true; F.tail.add(F.tailMesh);
+  F.tip = new THREE.Object3D(); F.tip.position.copy(TAIL_TIP); F.tail.add(F.tip);
   F.flame = part(geo('flame', () => { const g3 = new THREE.SphereGeometry(1, 20, 16); g3.translate(0, 0.6, 0); return g3; }), emi('#ffb347', 3), 0, 0, 0, 3.6, 7, 3.6, root, true);
   F.flameHalo = halo('#ffcf5a', 70, 0.7); root.add(F.flameHalo);
   scene.add(root);
@@ -774,10 +799,10 @@ function syncFox() {
   F.eyes.forEach((e) => { e.scale.y = A.blink > 0 ? 0.25 : 1.7; });
   // the tail follows the body's back end, trailing with the same lag as in 2D
   F.root.updateMatrixWorld(true);
-  const base = new THREE.Vector3(-11, 2, 0).applyMatrix4(F.body.matrix);
-  F.tail.forEach((t, i) => { const s = i / 6, ang = A.tail + s * 0.5 + Math.sin(time * 5 - s * 3) * 0.05 - rot * 0.6; t.position.set(base.x - Math.cos(ang) * 20 * s, base.y + Math.sin(ang) * 20 * s, 0); });
-  const tip = F.tail[6].position;
-  F.flame.position.set(tip.x - 1, tip.y + 2, 0); F.flame.scale.set(3.6, 7 + Math.sin(time * 15) * 1.2, 3.6);
+  const base = new THREE.Vector3(-11, 2, 0).applyMatrix4(F.body.matrix), ang = A.tail + Math.sin(time * 5) * 0.04 - rot * 0.6;
+  F.tail.position.copy(base); F.tail.rotation.set(0, 0, Math.PI / 2 - ang);
+  F.tail.updateMatrix(); const tip = F.tip.position.clone().applyMatrix4(F.tail.matrix);
+  F.flame.position.set(tip.x, tip.y + 1, 0); F.flame.scale.set(3.6, 7 + Math.sin(time * 15) * 1.2, 3.6);
   F.flameHalo.position.copy(F.flame.position); F.flameHalo.position.y += 4;
   F.flame.getWorldPosition(tailLight.position); tailLight.intensity = 1.4 + Math.sin(time * 13) * 0.15;
 }
