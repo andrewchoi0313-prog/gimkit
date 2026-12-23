@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Duel of Forms</title>
-<meta name="claude:search" content="A 3D one-on-one sword fighting game. Design your fighter, choose a longsword, spear, greataxe or twin daggers, and switch between Wind, Stone and Flow fighting forms while dueling a rival AI that learns your habits and adapts. Light and heavy attacks, blocking, parries, dodges and stamina, in a torch-lit stone arena.">
+<meta name="claude:search" content="A 3D one-on-one sword fighting game. Design your fighter, choose from nine weapons including longsword, spear, katana, warhammer, rapier, quarterstaff and sword and shield, land combos that end in flashy finishers, and switch between Wind, Stone and Flow fighting forms while dueling a rival AI that learns your habits and adapts. Light and heavy attacks, blocking, parries, dodges and stamina, in a torch-lit stone arena.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@500;600;700&display=swap">
@@ -56,13 +56,17 @@ h1,h2,h3{font-family:Cinzel,serif;margin:0;letter-spacing:.02em}
 .round{text-align:center;font-family:Cinzel,serif}
 .round b{display:block;font-size:22px;color:var(--gold)}
 .round small{font-size:13px;color:var(--muted)}
+.combo{position:absolute;left:50%;bottom:max(64px,calc(env(safe-area-inset-bottom) + 64px));transform:translateX(-50%);background:rgb(20 14 8/.75);border:1px solid var(--gold);color:var(--gold);font-weight:700;padding:6px 14px;border-radius:999px;font-size:15px;white-space:nowrap}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen}
+#wPick{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:560px){#wPick{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mind{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));width:min(300px,46vw);background:rgb(12 14 20/.72);border:1px solid rgb(127 184 255/.35);border-radius:12px;padding:10px 12px;font-size:13px}
 .mind h3{font-size:13px;color:var(--ai);font-family:Inter,sans-serif;font-weight:700;margin-bottom:4px}
 .mind ul{margin:0;padding-left:16px;color:#d6e4f5}
 .mind .think{color:var(--ai);margin-top:4px}
 .toast{position:absolute;left:50%;top:26%;transform:translateX(-50%);text-align:center;font-family:Cinzel,serif;font-size:clamp(28px,6vw,52px);font-weight:800;color:var(--gold);text-shadow:0 4px 20px rgb(0 0 0/.7);white-space:nowrap}
 .toast small{display:block;font-family:Inter,sans-serif;font-size:16px;color:var(--ink);font-weight:600}
-.help{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));font-size:13px;color:var(--muted);background:rgb(0 0 0/.35);padding:6px 10px;border-radius:10px}
+.help{position:absolute;left:max(14px,env(safe-area-inset-left));right:calc(max(14px,env(safe-area-inset-right)) + min(300px,46vw) + 16px);bottom:max(14px,env(safe-area-inset-bottom));font-size:13px;color:var(--muted);background:rgb(0 0 0/.35);padding:6px 10px;border-radius:10px}
 #pb{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);margin-top:62px;width:42px;height:42px;border-radius:12px;border:1px solid rgb(255 255 255/.2);background:rgb(0 0 0/.4);pointer-events:auto}
 .tc{position:fixed;border-radius:50%;border:2px solid rgb(255 255 255/.3);background:rgb(0 0 0/.35);font-weight:800;font-size:14px;touch-action:none;pointer-events:auto}
 .stick{position:fixed;left:max(20px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;border:2px solid rgb(255 255 255/.25);background:rgb(0 0 0/.25);touch-action:none;pointer-events:auto}
@@ -71,6 +75,7 @@ h1,h2,h3{font-family:Cinzel,serif;margin:0;letter-spacing:.02em}
 </head>
 <body>
 <canvas id="c" aria-label="Arena"></canvas>
+<div id="flash"></div>
 
 <div class="hud" id="hud" hidden>
   <div class="bars">
@@ -79,8 +84,9 @@ h1,h2,h3{font-family:Cinzel,serif;margin:0;letter-spacing:.02em}
     <div class="side r"><div class="name" id="aName">Rival</div><div class="bar"><i id="aHp"></i></div><div class="bar st"><i id="aSt"></i></div><div class="form" id="aForm"></div></div>
   </div>
   <div class="toast" id="toast" hidden></div>
+  <div class="combo" id="combo" hidden></div>
   <div class="mind" id="mind"><h3>What the rival has learned</h3><ul id="mindL"><li>Watching how you fight…</li></ul><div class="think" id="think"></div></div>
-  <div class="help" id="help">WASD move · left click light · right click heavy · Shift block (tap just before a hit to parry) · Space dodge · 1 2 3 forms · P pause</div>
+  <div class="help" id="help">WASD move · left click light · right click heavy · two light hits then heavy for a finisher · Shift block (tap just before a hit to parry) · Space dodge · 1 2 3 forms · P pause</div>
   <button id="pb" aria-label="Pause">II</button>
   <div class="stick" id="stick" hidden><i id="knob"></i></div>
   <button class="tc" id="tL" hidden style="right:110px;bottom:40px;width:72px;height:72px">Light</button>
@@ -150,15 +156,36 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? 
 // ---------- Weapons and forms ----------
 // reach in metres; attacks: dur in seconds, act = [start, end] of the strike as a share of dur
 const WEAPONS = {
-  sword: { name: 'Longsword', note: 'Balanced reach and speed', reach: 1.55, guard: 0.75, move: 1,
-    light: { dmg: 9, dur: 0.46, act: [0.38, 0.6], stam: 12, arc: 1.1 }, heavy: { dmg: 21, dur: 0.88, act: [0.55, 0.72], stam: 26, arc: 1.2 } },
-  spear: { name: 'Spear', note: 'Longest reach, quick thrusts', reach: 2.25, guard: 0.6, move: 0.97,
-    light: { dmg: 8, dur: 0.5, act: [0.42, 0.62], stam: 12, arc: 0.45 }, heavy: { dmg: 18, dur: 0.95, act: [0.58, 0.74], stam: 26, arc: 0.5 } },
-  axe: { name: 'Greataxe', note: 'Slow, huge hits, breaks guards', reach: 1.7, guard: 0.65, move: 0.9, breaker: 1.8,
-    light: { dmg: 13, dur: 0.64, act: [0.45, 0.65], stam: 16, arc: 1.2 }, heavy: { dmg: 31, dur: 1.15, act: [0.6, 0.76], stam: 32, arc: 1.3 } },
-  daggers: { name: 'Twin daggers', note: 'Fastest, short reach', reach: 1.1, guard: 0.45, move: 1.12,
-    light: { dmg: 6, dur: 0.3, act: [0.35, 0.6], stam: 8, arc: 1 }, heavy: { dmg: 15, dur: 0.62, act: [0.5, 0.7], stam: 20, arc: 1 } },
+  sword: { name: 'Longsword', note: 'Balanced reach and speed', reach: 1.55, guard: 0.75, move: 1, len: 58,
+    light: { dmg: 9, dur: 0.46, act: [0.38, 0.6], stam: 12, arc: 1.1 }, heavy: { dmg: 21, dur: 0.88, act: [0.55, 0.72], stam: 26, arc: 1.2 },
+    fin: { name: 'Rising Arc', note: 'a spinning cut, then an overhead crash', dur: 1.15, stam: 28, keys: [[0.2, 'L0w'], [0.42, 'L0s'], [0.6, 'Hw'], [0.8, 'Hs']], spin: [0.18, 0.46, 1], hits: [{ n: 0.38, dmg: 9, arc: 3.2 }, { n: 0.78, dmg: 17, knock: true }] } },
+  spear: { name: 'Spear', note: 'Longest reach, quick thrusts', reach: 2.25, guard: 0.6, move: 0.97, len: 82,
+    light: { dmg: 8, dur: 0.5, act: [0.42, 0.62], stam: 12, arc: 0.45 }, heavy: { dmg: 18, dur: 0.95, act: [0.58, 0.74], stam: 26, arc: 0.5 },
+    fin: { name: 'Dragon Lunge', note: 'a dashing thrust that carries you forward', dur: 1, stam: 28, keys: [[0.3, 'Hw'], [0.55, 'Hs'], [0.78, 'Hs']], dash: [0.32, 0.6, 9], hits: [{ n: 0.5, dmg: 24, reach: 2.7, arc: 0.6, knock: true }] } },
+  axe: { name: 'Greataxe', note: 'Slow, huge hits, breaks guards', reach: 1.7, guard: 0.65, move: 0.9, breaker: 1.8, len: 50,
+    light: { dmg: 13, dur: 0.64, act: [0.45, 0.65], stam: 16, arc: 1.2 }, heavy: { dmg: 31, dur: 1.15, act: [0.6, 0.76], stam: 32, arc: 1.3 },
+    fin: { name: 'Earthsplitter', note: 'a leaping smash with a shockwave', dur: 1.3, stam: 32, keys: [[0.35, 'Hw'], [0.6, 'Hs']], leap: [0.12, 0.58, 0.85], dash: [0.12, 0.5, 4], hits: [{ n: 0.58, dmg: 30, shock: 2.7, breaker: 2, knock: true }] } },
+  daggers: { name: 'Twin daggers', note: 'Fastest, short reach', reach: 1.1, guard: 0.45, move: 1.12, len: 18,
+    light: { dmg: 6, dur: 0.3, act: [0.35, 0.6], stam: 8, arc: 1 }, heavy: { dmg: 15, dur: 0.62, act: [0.5, 0.7], stam: 20, arc: 1 },
+    fin: { name: 'Whirlwind', note: 'a four-hit spinning flurry', dur: 1, stam: 24, keys: [[0.14, 'L0w'], [0.3, 'L0s'], [0.42, 'L1w'], [0.56, 'L1s'], [0.68, 'L0s'], [0.82, 'Hs']], spin: [0.1, 0.85, 2], hits: [{ n: 0.3, dmg: 5, arc: 3.2 }, { n: 0.48, dmg: 5, arc: 3.2 }, { n: 0.64, dmg: 5, arc: 3.2 }, { n: 0.82, dmg: 7, arc: 3.2 }] } },
+  katana: { name: 'Katana', note: 'Quick, precise cuts', reach: 1.6, guard: 0.6, move: 1.05, len: 56,
+    light: { dmg: 9, dur: 0.38, act: [0.35, 0.6], stam: 11, arc: 1.1 }, heavy: { dmg: 22, dur: 0.8, act: [0.55, 0.7], stam: 26, arc: 1.2 },
+    fin: { name: 'Moonlit Draw', note: 'a dashing draw cut', dur: 1, stam: 28, keys: [[0.35, 'L1w'], [0.55, 'L0s'], [0.8, 'L0s']], dash: [0.36, 0.58, 12], hits: [{ n: 0.52, dmg: 26, reach: 2.3, arc: 1.5 }] } },
+  hammer: { name: 'Warhammer', note: 'Crushing blows that shatter guards', reach: 1.55, guard: 0.7, move: 0.88, breaker: 2.2, len: 66,
+    light: { dmg: 14, dur: 0.7, act: [0.48, 0.66], stam: 17, arc: 1.1 }, heavy: { dmg: 33, dur: 1.25, act: [0.62, 0.78], stam: 34, arc: 1.2 },
+    fin: { name: 'Thunder Quake', note: 'a ground slam that knocks down', dur: 1.35, stam: 34, keys: [[0.42, 'Hw'], [0.64, 'Hs']], leap: [0.2, 0.62, 0.45], hits: [{ n: 0.62, dmg: 28, shock: 2.9, breaker: 2.5, knock: true }] } },
+  rapier: { name: 'Rapier', note: 'Lightning thrusts and long reach', reach: 1.95, guard: 0.5, move: 1.1, len: 64, parry: 0.05,
+    light: { dmg: 7, dur: 0.32, act: [0.35, 0.6], stam: 9, arc: 0.45 }, heavy: { dmg: 16, dur: 0.7, act: [0.52, 0.7], stam: 22, arc: 0.5 },
+    fin: { name: 'Hundred Points', note: 'a rapid barrage of thrusts', dur: 1.1, stam: 26, keys: [[0.1, 'L0w'], [0.2, 'L0s'], [0.3, 'L0w'], [0.4, 'L0s'], [0.5, 'L0w'], [0.6, 'L0s'], [0.7, 'L0w'], [0.82, 'Hs']], dash: [0.1, 0.8, 1.4], hits: [{ n: 0.2, dmg: 4 }, { n: 0.4, dmg: 4 }, { n: 0.6, dmg: 4 }, { n: 0.82, dmg: 9 }].map((h) => Object.assign(h, { arc: 0.6 })) } },
+  staff: { name: 'Quarterstaff', note: 'Long, sweeping strikes', reach: 2, guard: 0.6, move: 1.05, len: 64,
+    light: { dmg: 7, dur: 0.4, act: [0.38, 0.6], stam: 10, arc: 1.3 }, heavy: { dmg: 17, dur: 0.85, act: [0.55, 0.72], stam: 24, arc: 1.4 },
+    fin: { name: 'Typhoon Sweep', note: 'a double spin that trips', dur: 1.15, stam: 28, keys: [[0.2, 'L0w'], [0.42, 'L0s'], [0.6, 'L1w'], [0.8, 'L1s']], spin: [0.18, 0.85, 2], hits: [{ n: 0.4, dmg: 8, arc: 3.2 }, { n: 0.76, dmg: 12, arc: 3.2, knock: true }] } },
+  shield: { name: 'Sword and shield', note: 'Strongest guard; heavy is a shield bash', reach: 1.35, guard: 0.9, move: 0.95, len: 50, bash: true,
+    light: { dmg: 8, dur: 0.44, act: [0.38, 0.6], stam: 11, arc: 1.1 }, heavy: { dmg: 11, dur: 0.7, act: [0.45, 0.65], stam: 20, arc: 1, breaker: 2.5 },
+    fin: { name: 'Bulwark Bash', note: 'a shield charge, then a slash', dur: 1.1, stam: 26, keys: [[0.25, 'Hw'], [0.4, 'Hs'], [0.6, 'L0w'], [0.8, 'L0s']], dash: [0.24, 0.42, 6], hits: [{ n: 0.38, dmg: 8, arc: 1, breaker: 3, stagger: true }, { n: 0.78, dmg: 16 }] } },
 };
+// each finisher's strike window, for chaining and for the rival's reads
+for (const k in WEAPONS) { const F = WEAPONS[k].fin; F.act = [Math.max(0.05, F.hits[0].n - 0.12), Math.min(0.97, F.hits[F.hits.length - 1].n + 0.05)]; F.arc = 1.2; }
 const FORMS = {
   wind: { name: 'Wind', note: 'Faster attacks and longer combos, lighter hits', speed: 1.2, dmg: 0.85, move: 1.12, combo: 4, parry: 0.12, guard: 0.9, regen: 1.15, col: '#9fe3d0' },
   stone: { name: 'Stone', note: 'Heavy hits, strong guard, heavy attacks do not flinch', speed: 0.86, dmg: 1.25, move: 0.92, combo: 2, parry: 0.1, guard: 1.3, regen: 0.95, armor: true, col: '#d9b27a' },
@@ -249,11 +276,44 @@ function headGeo(f) {
 function hairShell(mat, sc, x, y, z, p0, pl, t0, tl, parent) { const m = mesh(new THREE.SphereGeometry(1, 28, 14, p0, pl, t0, tl), mat, x, y, z, parent); m.scale.set(sc[0], sc[1], sc[2]); return m; }
 function weaponMesh(kind, metal) {
   const g = new THREE.Group(), steel = M('#c9ced6', { metalness: 0.85, roughness: 0.25 }), wood = M('#5a3b22', { roughness: 0.7 }), wrap = M('#2a1d16', { roughness: 0.9 }), gold = M(metal, { metalness: 0.7, roughness: 0.3 });
+  const along = (m, sx, len, sz) => { m.rotation.x = Math.PI / 2; m.scale.set(sx, len, sz); return m; };
   // the grip sits at the hand; the weapon points along +z
-  if (kind === 'sword') { const gp = mesh(CYL, wrap, 0, 0, 0, g); gp.rotation.x = Math.PI / 2; gp.scale.set(1.3, 11, 1.3); mesh(BOX, gold, 0, 0, 5.5, g).scale.set(9, 1.6, 1.6); const bl = mesh(BOX, steel, 0, 0, 30, g); bl.scale.set(3.2, 0.6, 48); const tp = mesh(CONE, steel, 0, 0, 57, g); tp.scale.set(1.6, 6, 0.3); tp.rotation.x = Math.PI / 2; mesh(SPH, gold, 0, 0, -6, g).scale.setScalar(1.6); }
-  else if (kind === 'spear') { const sh = mesh(CYL, wood, 0, 0, 20, g); sh.scale.set(1, 100, 1); sh.rotation.x = Math.PI / 2; const hd = mesh(CONE, steel, 0, 0, 76, g); hd.scale.set(2.4, 14, 0.8); hd.rotation.x = Math.PI / 2; const cl = mesh(CYL, gold, 0, 0, 68, g); cl.scale.set(1.5, 3, 1.5); cl.rotation.x = Math.PI / 2; }
-  else if (kind === 'axe') { const sh = mesh(CYL, wood, 0, 0, 18, g); sh.scale.set(1.2, 64, 1.2); sh.rotation.x = Math.PI / 2; const bl = mesh(geo('axeHead', () => { const s = new THREE.Shape(); s.moveTo(0, -3); s.quadraticCurveTo(10, -9, 14, -13); s.quadraticCurveTo(18, 0, 14, 13); s.quadraticCurveTo(10, 9, 0, 3); s.lineTo(0, -3); const e = new THREE.ExtrudeGeometry(s, { depth: 1.4, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.5, bevelSegments: 2 }); e.translate(0, 0, -0.7); return e; }), steel, 0, 0, 44, g); bl.rotation.set(Math.PI / 2, 0, -Math.PI / 2); mesh(SPH, gold, 0, 0, 48, g).scale.set(2.2, 2.2, 4); }
-  else { const gp = mesh(CYL, wrap, 0, 0, 0, g); gp.scale.set(1.1, 7, 1.1); gp.rotation.x = Math.PI / 2; mesh(BOX, gold, 0, 0, 3.6, g).scale.set(5, 1.2, 1.2); const bl = mesh(CONE, steel, 0, 0, 12, g); bl.scale.set(1.8, 16, 0.5); bl.rotation.x = Math.PI / 2; }
+  if (kind === 'sword' || kind === 'shield') {
+    const k = kind === 'shield' ? 0.85 : 1;
+    along(mesh(CYL, wrap, 0, 0, 0, g), 1.3, 11, 1.3); mesh(BOX, gold, 0, 0, 5.5, g).scale.set(9 * k, 1.6, 1.6);
+    mesh(BOX, steel, 0, 0, 6 + 24 * k, g).scale.set(3.2, 0.6, 48 * k); along(mesh(CONE, steel, 0, 0, 6 + 51 * k, g), 1.6, 6, 0.3); mesh(SPH, gold, 0, 0, -6, g).scale.setScalar(1.6);
+  } else if (kind === 'spear') {
+    along(mesh(CYL, wood, 0, 0, 20, g), 1, 100, 1); along(mesh(CONE, steel, 0, 0, 76, g), 2.4, 14, 0.8); along(mesh(CYL, gold, 0, 0, 68, g), 1.5, 3, 1.5);
+  } else if (kind === 'axe') {
+    along(mesh(CYL, wood, 0, 0, 18, g), 1.2, 64, 1.2);
+    const bl = mesh(geo('axeHead', () => { const s = new THREE.Shape(); s.moveTo(0, -3); s.quadraticCurveTo(10, -9, 14, -13); s.quadraticCurveTo(18, 0, 14, 13); s.quadraticCurveTo(10, 9, 0, 3); s.lineTo(0, -3); const e = new THREE.ExtrudeGeometry(s, { depth: 1.4, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.5, bevelSegments: 2 }); e.translate(0, 0, -0.7); return e; }), steel, 0, 0, 44, g);
+    bl.rotation.set(Math.PI / 2, 0, -Math.PI / 2); mesh(SPH, gold, 0, 0, 48, g).scale.set(2.2, 2.2, 4);
+  } else if (kind === 'daggers') {
+    along(mesh(CYL, wrap, 0, 0, 0, g), 1.1, 7, 1.1); mesh(BOX, gold, 0, 0, 3.6, g).scale.set(5, 1.2, 1.2); along(mesh(CONE, steel, 0, 0, 12, g), 1.8, 16, 0.5);
+  } else if (kind === 'katana') {
+    along(mesh(CYL, M('#1f1a2e', { roughness: 0.8 }), 0, 0, -1, g), 1.2, 13, 1.2);
+    const ts = mesh(CYL, gold, 0, 0, 5.6, g); ts.rotation.x = Math.PI / 2; ts.scale.set(3.6, 0.8, 3.6);
+    mesh(geo('katanaBlade', () => { const s = new THREE.Shape(), c = (y) => 0.0028 * y * y; s.moveTo(0, 0); for (let y = 0; y <= 52; y += 4) s.lineTo(c(y), y); s.lineTo(c(52) + 0.6, 54); for (let y = 52; y >= 0; y -= 4) s.lineTo(c(y) + 2.6 * (1 - y / 70), y); const e = new THREE.ExtrudeGeometry(s, { depth: 0.5, bevelEnabled: true, bevelSize: 0.2, bevelThickness: 0.2, bevelSegments: 1 }); e.translate(-1.2, 0, -0.25); e.rotateX(Math.PI / 2); e.rotateZ(Math.PI / 2); return e; }), steel, 0, 0, 6, g);
+  } else if (kind === 'hammer') {
+    along(mesh(CYL, wood, 0, 0, 22, g), 1.2, 72, 1.2); mesh(BOX, M('#7d838c', { metalness: 0.8, roughness: 0.35 }), 0, 0, 60, g).scale.set(14, 8, 8);
+    const sp = mesh(CONE, steel, -10, 0, 60, g); sp.rotation.z = Math.PI / 2; sp.scale.set(2.4, 8, 2.4); along(mesh(CYL, gold, 0, 0, 54, g), 1.6, 2, 1.6);
+  } else if (kind === 'rapier') {
+    along(mesh(CYL, wrap, 0, 0, -1, g), 1.1, 10, 1.1); const rg = mesh(new THREE.TorusGeometry(4, 0.45, 8, 24), gold, 0, 0, 4.5, g); rg.rotation.y = Math.PI / 2;
+    mesh(BOX, gold, 0, 0, 5, g).scale.set(8, 1, 1); mesh(BOX, steel, 0, 0, 36, g).scale.set(1.1, 0.5, 60); mesh(SPH, gold, 0, 0, -7, g).scale.setScalar(1.5);
+  } else if (kind === 'staff') {
+    along(mesh(CYL, wood, 0, 0, 8, g), 1.25, 118, 1.25); along(mesh(CYL, gold, 0, 0, 66, g), 1.5, 4, 1.5); along(mesh(CYL, gold, 0, 0, -50, g), 1.5, 4, 1.5);
+  }
+  const tip = new THREE.Object3D(), base = new THREE.Object3D(), len = WEAPONS[kind] ? WEAPONS[kind].len : 30;
+  tip.position.z = len; base.position.z = Math.max(6, len * 0.35); g.add(tip, base); g.userData.tip = tip; g.userData.base = base;
+  return g;
+}
+function shieldMesh(metal) {
+  const g = new THREE.Group();
+  const face = mesh(CYL, new THREE.MeshStandardMaterial({ map: smoothTex('#7a4f2e', '#5e3b22', 21, 1), roughness: 0.8 }), 0, 0, 0, g); face.rotation.x = Math.PI / 2; face.scale.set(13, 1.8, 13);
+  const rim = mesh(new THREE.TorusGeometry(13, 0.9, 10, 48), M('#9aa2ad', { metalness: 0.8, roughness: 0.3 }), 0, 0, 0.2, g);
+  mesh(SPH, M(metal, { metalness: 0.75, roughness: 0.25 }), 0, 0, 1.2, g).scale.set(3.2, 3.2, 2.2);
+  for (let i = 0; i < 4; i++) mesh(BOX, M('#9aa2ad', { metalness: 0.8, roughness: 0.3 }), 0, 0, 1, g).scale.set(i % 2 ? 1.2 : 24, i % 2 ? 24 : 1.2, 0.5);
+  g.scale.setScalar(U);
   return g;
 }
 function makeFighter(look, weapon) {
@@ -330,6 +390,7 @@ function makeFighter(look, weapon) {
   if (fem) { const pt = mesh(capsule(2.2, 1.2, 14), hairM, 0, 3, -6.2, hg); pt.rotation.x = 0.35; mesh(new THREE.TorusGeometry(1.6, 0.6, 8, 16), leather, 0, 3, -6.4, hg).rotation.x = Math.PI / 2; F.tail = pt; }
   // weapon in the right hand (daggers: one in each hand)
   F.weapon = weaponMesh(weapon, metal); F.arms.r.grip.add(F.weapon);
+  if (weapon === 'shield') { F.shield = shieldMesh(metal); root.add(F.shield); }
   if (weapon === 'daggers') { F.weapon2 = weaponMesh('daggers', metal); F.arms.l.grip.add(F.weapon2); }
   root.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
   F.mats = []; root.traverse((o) => { if (o.isMesh && o.material && o.material.emissive && !F.mats.includes(o.material)) F.mats.push(o.material); });
@@ -374,6 +435,26 @@ const BLOCK = {
 };
 const STAGGER = { sx: -0.45, sy: 0.3, rs: [-0.6, -0.5, -1.1], re: -0.5, rw: [0.5, 0, 0], ls: [-0.4, 0.5, 1.0], le: -0.4, lw: [0, 0, 0], crouch: 0.3 };
 const HIT = { sx: -0.3, sy: 0.2, rs: [-0.5, 0.2, -0.3], re: -1.0, rw: [0.9, 0, 0], ls: [-0.4, 0, 0.3], le: -0.8, lw: [0, 0, 0], crouch: 0.25 };
+// the newer weapons
+GUARD.katana = { sx: 0.05, sy: -0.15, rs: [-0.8, 0.35, 0.3], re: -1.2, rw: [1.15, 0, 0], ls: [-0.85, -0.5, -0.3], le: -1.25, lw: [0.6, 0, 0], crouch: 0.45 };
+GUARD.hammer = GUARD.axe;
+GUARD.rapier = { sx: 0.05, sy: -0.7, rs: [-1.0, 0.25, 0.15], re: -0.55, rw: [0.55, 0, 0], ls: [0.35, 0.2, -0.45], le: -1.6, lw: [0, 0, 0], crouch: 0.45 };
+GUARD.staff = Object.assign({}, GUARD.spear, { rs: [-0.35, 0.3, 0.3], rw: [1.35, 0, 0] });
+GUARD.shield = { sx: 0.08, sy: -0.3, rs: [-0.55, 0.3, 0.35], re: -1.35, rw: [1.2, 0, 0], ls: [-1.15, -0.25, -0.15], le: -1.35, lw: [0, 0, 0], crouch: 0.45 };
+const RAP = { ls: [0.4, 0.2, -0.5], le: -1.6, lw: [0, 0, 0] };
+SWINGS.katana = SWINGS.sword; SWINGS.hammer = SWINGS.axe; SWINGS.staff = SWINGS.sword;
+SWINGS.rapier = {
+  light: [[Object.assign({ sx: 0, sy: -0.85, rs: [-0.75, 0.3, 0.2], re: -1.5, rw: [1.4, 0, 0], crouch: 0.45 }, RAP), Object.assign({ sx: 0.25, sy: -0.2, rs: [-1.5, 0.15, 0.1], re: -0.05, rw: [1.5, 0, 0], crouch: 0.6 }, RAP)]],
+  heavy: [Object.assign({ sx: -0.05, sy: -1.0, rs: [-0.6, 0.3, 0.2], re: -1.8, rw: [1.7, 0, 0], crouch: 0.5 }, RAP), Object.assign({ sx: 0.4, sy: -0.15, rs: [-1.55, 0.1, 0.05], re: 0, rw: [1.55, 0, 0], crouch: 0.85 }, RAP)],
+};
+const SHL = { ls: [-1.1, -0.25, -0.15], le: -1.35, lw: [0, 0, 0] };
+SWINGS.shield = {
+  light: SWINGS.sword.light.map((pair) => pair.map((q) => Object.assign({}, q, SHL))),
+  heavy: [{ sx: -0.05, sy: -0.6, rs: [-0.5, 0.3, 0.4], re: -1.4, rw: [1.2, 0, 0], ls: [-0.8, -0.5, -0.4], le: -1.7, lw: [0, 0, 0], crouch: 0.5 }, { sx: 0.3, sy: 0.35, rs: [-0.4, 0.3, 0.4], re: -1.3, rw: [1.2, 0, 0], ls: [-1.5, -0.05, -0.05], le: -0.4, lw: [0, 0, 0], crouch: 0.7 }],
+};
+BLOCK.katana = BLOCK.sword; BLOCK.hammer = BLOCK.axe; BLOCK.staff = BLOCK.spear;
+BLOCK.rapier = Object.assign({ sx: -0.05, sy: -0.3, rs: [-1.3, 0.6, 0.3], re: -1.0, rw: [0.5, 0, 1.3], crouch: 0.45 }, RAP);
+BLOCK.shield = { sx: -0.05, sy: -0.1, rs: [-0.5, 0.3, 0.3], re: -1.4, rw: [1.2, 0, 0], ls: [-1.45, -0.15, -0.1], le: -1.2, lw: [0, 0, 0], crouch: 0.55 };
 const ease = (t) => t * t * (3 - 2 * t);
 function mixPose(a, b, t) {
   const o = {};
@@ -402,27 +483,43 @@ function applyPose(F, P, f, dt) {
 }
 
 // ---------- Fighters in play ----------
+let hitstop = 0;
 let time = 0, state = 'title', P1 = null, AI = null, round = 1, score = [0, 0], pauseFrom = null, nextT = 0;
 const cfg = store.get('dof-cfg', { look: { g: 'm', skin: 1, hair: 1, out: 0 }, weapon: 'sword', form: 'flow', diff: 1 });
 const RIVAL_LOOK = () => ({ g: Math.random() < 0.5 ? 'm' : 'f', skin: Math.floor(rand(0, 5)), hair: Math.floor(rand(0, 6)), out: (cfg.look.out + 3) % 6 });
-const COUNTER = { sword: 'spear', spear: 'daggers', axe: 'sword', daggers: 'spear' };
+const COUNTER = { sword: 'spear', spear: 'daggers', axe: 'rapier', daggers: 'staff', katana: 'shield', hammer: 'rapier', rapier: 'shield', staff: 'katana', shield: 'hammer' };
 function newFighter(look, weapon, form, x, isAI) {
   const F = makeFighter(look, weapon); scene.add(F.root);
-  return { F, look, weapon, W: WEAPONS[weapon], form, x, z: 0, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, vx: 0, vz: 0, hp: 100, st: 100, s: 'idle', t: 0, atk: null, combo: 0, comboT: 0, blocking: false, blockT: 9, iframe: 0, stun: 0, step: 0, moveAmt: 0, moveF: 0, moveS: 0, dodge: null, formCd: 0, riposte: 0, flash: 0, isAI, fall: 0 };
+  return { trail: makeTrail(), F, look, weapon, W: WEAPONS[weapon], form, x, z: 0, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, vx: 0, vz: 0, hp: 100, st: 100, s: 'idle', t: 0, atk: null, combo: 0, comboT: 0, blocking: false, blockT: 9, iframe: 0, stun: 0, step: 0, moveAmt: 0, moveF: 0, moveS: 0, dodge: null, formCd: 0, riposte: 0, flash: 0, isAI, fall: 0 };
 }
 const canAct = (f) => f.s === 'idle' || f.s === 'block';
 function startAttack(f, kind) {
-  const fm = FORMS[f.form], A = f.W[kind];
-  const chain = f.s === 'attack' && f.atk && f.atk.n > f.atk.A.act[1] && kind === 'light' && f.combo < fm.combo;
+  const fm = FORMS[f.form];
+  const recovering = f.s === 'attack' && f.atk && f.atk.kind === 'light' && f.atk.n > f.atk.A.act[1];
+  if (kind === 'heavy' && f.combo >= 2 && f.comboT > 0 && (canAct(f) || recovering)) kind = 'fin';
+  const chain = recovering && (kind === 'fin' || (kind === 'light' && f.combo < fm.combo));
   if (!canAct(f) && !chain) return false;
+  const A = kind === 'fin' ? f.W.fin : f.W[kind];
   if (f.st < A.stam * 0.5) return false;
-  let pose;
-  if (kind === 'light') { if (!chain && f.comboT <= 0) f.combo = 0; const list = SWINGS[f.weapon].light; pose = list[f.combo % list.length]; f.combo++; f.comboT = 0.8; }
-  else { pose = SWINGS[f.weapon].heavy; f.combo = 0; }
+  const G = GUARD[f.weapon], S = SWINGS[f.weapon];
+  let keys, hits;
+  if (kind === 'fin') {
+    const L1 = S.light[1] || S.light[0], named = { L0w: S.light[0][0], L0s: S.light[0][1], L1w: L1[0], L1s: L1[1], Hw: S.heavy[0], Hs: S.heavy[1] };
+    keys = [[0, G]].concat(A.keys.map(([t, k]) => [t, named[k]]), [[1, G]]);
+    hits = A.hits.map((h) => Object.assign({ arc: 1.2, reach: f.W.reach }, h));
+    f.combo = 0; f.comboT = 0;
+  } else {
+    let pose;
+    if (kind === 'light') { if (!chain && f.comboT <= 0) f.combo = 0; pose = S.light[f.combo % S.light.length]; f.combo++; f.comboT = 1.0; }
+    else { pose = S.heavy; f.combo = 0; }
+    keys = [[0, G], [A.act[0], pose[0]], [A.act[1], pose[1]], [1, G]];
+    hits = [{ n: A.act[0] + (A.act[1] - A.act[0]) * 0.35, dmg: A.dmg, arc: A.arc, reach: f.W.reach, breaker: kind === 'heavy' ? (A.breaker || f.W.breaker || 0) : 0, stagger: kind === 'heavy' && f.W.bash }];
+  }
   f.s = 'attack'; f.t = 0; f.blocking = false;
-  f.atk = { kind, A, pose, dur: A.dur / fm.speed, n: 0, done: false };
+  f.atk = { kind, A, keys, hits, hi: 0, dur: A.dur / fm.speed, n: 0, done: false };
   f.st -= A.stam;
-  if (!f.isAI) watchAttack(kind);
+  if (kind === 'fin') { sfx('fin'); if (!f.isAI) brain.obs.fins++; }
+  if (!f.isAI) watchAttack(kind === 'fin' ? 'heavy' : kind);
   return true;
 }
 function startDodge(f, dx, dz) {
@@ -440,36 +537,38 @@ function setForm(f, k) {
   if (!f.isAI) toast(FORMS[k].name + ' form', FORMS[k].note, 1.2);
 }
 // The heart of a clash: reach, angle, dodge, parry, block and hit
-function resolve(a, d) {
-  const A = a.atk.A, dx = d.x - a.x, dz = d.z - a.z, dist = Math.hypot(dx, dz);
+function resolve(a, d, h) {
+  const dx = d.x - a.x, dz = d.z - a.z, dist = Math.hypot(dx, dz), fin = a.atk.kind === 'fin';
   const ang = Math.abs(angDiff(Math.atan2(dx, dz), a.yaw));
-  if (dist > a.W.reach + 0.5 || ang > A.arc) { a.atk.miss = true; return 'miss'; }
+  if (h.shock) { shockwave(a, h.shock); if (dist > h.shock) return 'miss'; }
+  else if (dist > h.reach + 0.5 || ang > h.arc) { a.atk.miss = true; return 'miss'; }
   if (d.iframe > 0) { a.atk.miss = true; if (!a.isAI) brain.obs.enemyDodged++; else brain.obs.dodgedMine++; return 'dodged'; }
   const fa = FORMS[a.form], fd = FORMS[d.form];
-  let dmg = A.dmg * fa.dmg * (a.riposte > 0 ? (fa.riposte || 1.35) : 1);
+  let dmg = h.dmg * fa.dmg * (a.riposte > 0 ? (fa.riposte || 1.35) : 1);
   const facing = Math.abs(angDiff(Math.atan2(-dx, -dz), d.yaw)) < 1.4;
   const hx = (a.x + d.x) / 2, hz = (a.z + d.z) / 2;
   if (d.blocking && facing) {
-    const breaker = a.weapon === 'axe' && a.atk.kind === 'heavy';
-    if (d.blockT < fd.parry && !breaker) {
+    if (d.blockT < fd.parry + (d.W.parry || 0) && !h.breaker && !h.shock) {
       a.s = 'stagger'; a.t = 0; a.stun = 0.95; a.atk = null; d.riposte = 1.3;
       sparks(hx, 1.3, hz, '#ffe9a0', 26); sfx('parry'); shake(0.25);
       if (a.isAI) { brain.obs.parriedMine++; toast('Parry!', 'Strike back now for extra damage', 0.9); } else brain.obs.enemyParried++;
       return 'parried';
     }
     const guard = clamp(d.W.guard * fd.guard, 0, 0.92);
-    d.hp -= dmg * (1 - guard); d.st -= dmg * 1.3 * (breaker ? a.W.breaker : 1); d.flash = 0.08;
+    d.hp -= dmg * (1 - guard); d.st -= dmg * 1.3 * (h.breaker || 1); d.flash = 0.08;
     sparks(hx, 1.3, hz, '#ffc070', 12); sfx('block');
     if (a.isAI) brain.obs.blockedMine++;
-    if (d.st <= 0) { d.st = 0; d.s = 'stagger'; d.t = 0; d.stun = 1.25; d.blocking = false; sfx('break'); shake(0.3); if (!d.isAI) toast('Guard broken', '', 0.9); else toast('You broke their guard', '', 0.9); }
+    if (d.st <= 0 || h.stagger) { d.st = Math.max(0, d.st); d.s = 'stagger'; d.t = 0; d.stun = h.stagger && d.st > 0 ? 0.75 : 1.25; d.blocking = false; sfx('break'); shake(0.3); if (!d.isAI) toast('Guard broken', '', 0.9); else toast('You broke their guard', '', 0.9); }
     checkKO(d, a);
     return 'blocked';
   }
   d.hp -= dmg; d.flash = 0.18; a.riposte = 0;
-  const armored = fd.armor && d.s === 'attack' && d.atk && d.atk.kind === 'heavy';
-  if (!armored && d.s !== 'down') { d.s = 'hit'; d.t = 0; d.stun = a.atk.kind === 'heavy' ? 0.55 : 0.32; d.atk = null; d.blocking = false; }
-  const push = a.atk.kind === 'heavy' ? 0.5 : 0.25; d.x += (dx / (dist || 1)) * push; d.z += (dz / (dist || 1)) * push;
-  sparks(hx, 1.25, hz, '#ff7a5a', 16); sfx(a.atk.kind === 'heavy' ? 'heavy' : 'hit'); shake(a.atk.kind === 'heavy' ? 0.35 : 0.15);
+  const armored = fd.armor && d.s === 'attack' && d.atk && d.atk.kind !== 'light';
+  if (h.knock && d.hp > 0) { d.s = 'knock'; d.t = 0; d.stun = 1.45; d.iframe = 1.15; d.atk = null; d.blocking = false; }
+  else if (!armored && d.s !== 'down' && d.s !== 'knock') { d.s = 'hit'; d.t = 0; d.stun = a.atk.kind === 'light' ? 0.32 : 0.55; d.atk = null; d.blocking = false; }
+  const push = h.knock ? 1.1 : a.atk.kind === 'light' ? 0.25 : 0.5; d.x += (dx / (dist || 1)) * push; d.z += (dz / (dist || 1)) * push;
+  sparks(hx, 1.25, hz, fin ? FORMS[a.form].col : '#ff7a5a', fin ? 30 : 16, fin ? 1.4 : 1); sfx(a.atk.kind === 'light' ? 'hit' : 'heavy'); shake(fin ? 0.45 : a.atk.kind === 'heavy' ? 0.35 : 0.15);
+  if (fin && !a.atk.named) { a.atk.named = true; hitstop = 0.16; flash(FORMS[a.form].col); toast(a.W.fin.name + '!', a.isAI ? 'The rival lands its finisher' : 'Combo finisher', 1.1); }
   if (a.isAI) brain.obs.hitsOnYou++; else brain.obs.hitsOnIt++;
   checkKO(d, a);
   return 'hit';
@@ -492,14 +591,21 @@ function updateFighter(f, o, dt, want) {
   f.yaw += clamp(angDiff(toO, f.yaw), -turn * dt, turn * dt);
   if (f.s === 'attack') {
     const a = f.atk; a.n = f.t / a.dur;
-    const hitAt = a.A.act[0] + (a.A.act[1] - a.A.act[0]) * 0.35;
-    if (!a.done && a.n >= hitAt) { a.done = true; a.res = resolve(f, o); if (f.isAI) brain.afterMyAttack(a.res); else brain.afterYourAttack(a.res); }
+    while (f.s === 'attack' && a.hi < a.hits.length && a.n >= a.hits[a.hi].n) {
+      const first = a.hi === 0, res = resolve(f, o, a.hits[a.hi++]);
+      if (first) { a.done = true; a.res = res; if (f.isAI) brain.afterMyAttack(res); else brain.afterYourAttack(res); }
+      if (f.s !== 'attack') break;
+    }
     if (f.s === 'attack' && a.n >= 1) { f.s = 'idle'; f.atk = null; }
-    if (f.s === 'attack') { const lunge = a.n > a.A.act[0] - 0.1 && a.n < a.A.act[1] ? 2.2 : 0; f.vx = Math.sin(f.yaw) * lunge; f.vz = Math.cos(f.yaw) * lunge; }
+    if (f.s === 'attack') {
+      const D = a.A.dash, near = Math.hypot(o.x - f.x, o.z - f.z) < 0.95;
+      const lunge = D && a.n > D[0] && a.n < D[1] ? (near ? 0 : D[2]) : a.n > a.A.act[0] - 0.1 && a.n < a.A.act[1] ? 2.2 : 0;
+      f.vx = Math.sin(f.yaw) * lunge; f.vz = Math.cos(f.yaw) * lunge;
+    }
   } else if (f.s === 'dodge') {
     const d = f.dodge, k = 1 - f.t / d.dur; f.vx = d.vx * k; f.vz = d.vz * k;
     if (f.t >= d.dur) { f.s = 'idle'; f.dodge = null; }
-  } else if (f.s === 'hit' || f.s === 'stagger') {
+  } else if (f.s === 'hit' || f.s === 'stagger' || f.s === 'knock') {
     f.vx *= 0.85; f.vz *= 0.85;
     if (f.t >= f.stun) f.s = 'idle';
   } else {
@@ -523,7 +629,8 @@ function separate(a, b) {
 function poseFor(f) {
   const G = GUARD[f.weapon];
   switch (f.s) {
-    case 'attack': { const a = f.atk, [w, s] = a.pose, n = a.n, a0 = a.A.act[0], a1 = a.A.act[1]; return n < a0 ? mixPose(G, w, ease(n / a0)) : n < a1 ? mixPose(w, s, ease((n - a0) / (a1 - a0))) : mixPose(s, G, ease((n - a1) / (1 - a1))); }
+    case 'attack': { const K = f.atk.keys, n = clamp(f.atk.n, 0, 1); let i = 0; while (i < K.length - 2 && n > K[i + 1][0]) i++; const [t0, p0] = K[i], [t1, p1] = K[i + 1]; return mixPose(p0, p1, ease(clamp((n - t0) / Math.max(0.001, t1 - t0), 0, 1))); }
+    case 'knock': return HIT;
     case 'block': return BLOCK[f.weapon];
     case 'stagger': return STAGGER;
     case 'hit': return HIT;
@@ -532,20 +639,35 @@ function poseFor(f) {
     default: { const b = Math.sin(time * 2.2) * 0.02; return Object.assign({}, G, { sx: G.sx + b }); }
   }
 }
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+function placeShield(F) { if (!F.shield) return; F.root.updateMatrixWorld(true); F.arms.l.hand.getWorldPosition(tmpA); F.root.worldToLocal(tmpA); F.shield.position.set(tmpA.x, tmpA.y, tmpA.z + 0.06); F.shield.rotation.set(0, F.spine.rotation.y * 0.8, 0); }
 function syncFighter(f, dt) {
-  const F = f.F;
-  F.root.position.set(f.x, 0, f.z);
-  F.root.rotation.set(-f.fall * 1.45, f.yaw, 0, 'YXZ');
+  const F = f.F, a = f.s === 'attack' ? f.atk : null;
+  // spins and leaps from finishers, and falling when knocked down
+  let spin = 0, lift = 0;
+  if (a && a.A.spin) { const [t0, t1, turns] = a.A.spin; spin = ease(clamp((a.n - t0) / (t1 - t0), 0, 1)) * turns * TAU; }
+  if (a && a.A.leap) { const [t0, t1, hgt] = a.A.leap; if (a.n > t0 && a.n < t1) lift = Math.sin(((a.n - t0) / (t1 - t0)) * Math.PI) * hgt; }
+  let fall = f.fall;
+  if (f.s === 'knock') { const t = f.t; fall = Math.max(fall, t < 0.3 ? t / 0.3 : t < 0.95 ? 1 : Math.max(0, 1 - (t - 0.95) / 0.45)); }
+  F.root.position.set(f.x, lift, f.z);
+  F.root.rotation.set(-fall * 1.4, f.yaw + spin, 0, 'YXZ');
   f.dodgeH = f.s === 'dodge' ? -Math.sin((f.t / 0.42) * Math.PI) * 10 : 0;
   applyPose(F, poseFor(f), f, dt);
   const fl = Math.max(0, f.flash) / 0.18; for (const m of F.mats) m.emissive.setRGB(fl * 0.22, fl * 0.03, fl * 0.02);
   if (f.riposte > 0 && Math.random() < 0.4) sparks(f.x, 1.1, f.z, FORMS[f.form].col, 1, 0.6);
+  F.root.updateMatrixWorld(true);
+  // the shield rides on the left hand, facing forward
+  placeShield(F);
+  // a glowing trail behind the weapon during heavy attacks and finishers
+  const on = a && a.kind !== 'light' && a.n > a.keys[1][0] - 0.05 && a.n < Math.min(1, a.A.act[1] + 0.12);
+  F.weapon.userData.base.getWorldPosition(tmpA); F.weapon.userData.tip.getWorldPosition(tmpB);
+  updateTrail(f.trail, on, tmpA, tmpB, a && a.kind === 'fin' ? FORMS[f.form].col : '#fff1d0');
 }
 
 // ---------- The rival's brain: it watches, models your habits and plans around them ----------
 const SKILL = [{ react: 0.38, err: 0.13, parry: 0.12, learn: 0.5, name: 'Novice' }, { react: 0.24, err: 0.07, parry: 0.3, learn: 0.8, name: 'Adept' }, { react: 0.15, err: 0.035, parry: 0.5, learn: 1, name: 'Master' }];
 const brain = {
-  obs: { light: 0, heavy: 0, gaps: [], lastAtk: -1, dodges: 0, blockedMine: 0, parriedMine: 0, dodgedMine: 0, hitsOnYou: 0, hitsOnIt: 0, enemyDodged: 0, enemyParried: 0, myAttacks: 0, yourBlockTime: 0, fightTime: 0 },
+  obs: { fins: 0, light: 0, heavy: 0, gaps: [], lastAtk: -1, dodges: 0, blockedMine: 0, parriedMine: 0, dodgedMine: 0, hitsOnYou: 0, hitsOnIt: 0, enemyDodged: 0, enemyParried: 0, myAttacks: 0, yourBlockTime: 0, fightTime: 0 },
   plan: null, thinkT: 0, strafe: 1, strafeT: 0, think: 'Watching how you fight', formT: 6,
   reset() { this.plan = null; this.thinkT = 0.6; },
   afterMyAttack(res) { this.obs.myAttacks++; if (res === 'miss') this.think = 'Missed: closing the distance'; },
@@ -568,6 +690,7 @@ function profile() {
     heavy: n ? o.heavy / n : 0.3,
     block: clamp(o.blockedMine / mine, 0, 1), parry: clamp(o.parriedMine / mine, 0, 1), dodge: clamp(o.dodgedMine / mine, 0, 1),
     aggro: clamp(n / Math.max(10, o.fightTime) * 1.2, 0, 1),
+    fin: clamp(o.fins / Math.max(4, n * 0.3), 0, 1),
   };
 }
 function brainLine() {
@@ -579,12 +702,13 @@ function brainLine() {
 function insights() {
   const p = profile(), L = [];
   if (p.n < 3) return ['Watching how you fight…'];
-  L.push('You attack every ' + p.mean.toFixed(1) + ' s; it can predict your timing ' + Math.round(p.rhythm * 100) + '% of the time');
+  L.push(p.rhythm < 0.15 ? 'You attack about every ' + p.mean.toFixed(1) + ' s with an uneven rhythm, which is hard for it to predict' : 'You attack every ' + p.mean.toFixed(1) + ' s; it can predict your timing ' + Math.round(p.rhythm * 100) + '% of the time');
   if (p.heavy > 0.45) L.push('You favour heavy attacks (' + Math.round(p.heavy * 100) + '%): it sidesteps them');
   else L.push('You mostly use light attacks: it guards and parries them');
   if (p.block > 0.35) L.push('You block ' + Math.round(p.block * 100) + '% of its attacks: it now goes for guard-breaking heavy hits');
   if (p.parry > 0.2) L.push('You parry well: it mixes in feints and delays');
   if (p.dodge > 0.3) L.push('You dodge a lot: it waits for your dodge to end');
+  if (p.fin > 0.25) L.push('You finish combos often: it backs away after your second hit');
   return L.slice(0, 4);
 }
 function aiUpdate(dt) {
@@ -617,11 +741,15 @@ function aiUpdate(dt) {
   brain.thinkT -= dt;
   if (brain.thinkT > 0 || brain.plan) return want;
   brain.thinkT = sk.react * rand(0.7, 1.3);
+  // 0. expecting your finisher after a second light hit
+  if (o.s === 'attack' && o.atk && o.atk.kind === 'light' && o.combo >= 2 && o.atk.n > o.atk.A.act[1] && canAct(f) && Math.random() < p.fin * (0.5 + cfg.diff * 0.25)) {
+    if (startDodge(f, -ux, -uz)) { brain.think = 'Backing away from your finisher'; return want; }
+  }
   // 1. defend against a swing it can see coming
   if (o.s === 'attack' && o.atk && !o.atk.done && canAct(f)) {
     const a = o.atk, strikeIn = (a.A.act[0] + (a.A.act[1] - a.A.act[0]) * 0.35 - a.n) * a.dur;
     if (dist < Ro + 0.8 && strikeIn > 0.05) {
-      const heavy = a.kind === 'heavy', breaker = heavy && o.weapon === 'axe';
+      const heavy = a.kind !== 'light', breaker = heavy && (a.hits[0].breaker || a.hits[0].shock);
       const pParry = breaker ? 0 : sk.parry + p.rhythm * 0.35 + (FORMS[f.form].parry > 0.2 ? 0.15 : 0);
       const pDodge = heavy ? 0.45 + p.heavy * 0.3 : 0.15;
       const r = Math.random(), err = rand(-sk.err, sk.err);
@@ -650,8 +778,11 @@ function aiUpdate(dt) {
 }
 // the rival keeps its combo going when it chose to
 function aiCombo() {
-  const f = AI, o = P1;
-  if (f.s === 'attack' && f.atk && f.atk.kind === 'light' && f.atk.n > f.atk.A.act[1] + 0.05 && f.combo < FORMS[f.form].combo && o.s === 'hit' && Math.random() < 0.6 + cfg.diff * 0.15) startAttack(f, 'light');
+  const f = AI, o = P1, a = f.atk;
+  if (f.s !== 'attack' || !a || a.kind !== 'light' || a.decided || a.n < a.A.act[1] + 0.05 || (o.s !== 'hit' && o.s !== 'stagger')) return;
+  a.decided = true;
+  if (f.combo >= 2 && Math.random() < 0.3 + cfg.diff * 0.2) { if (startAttack(f, 'heavy')) brain.think = 'Going for its finisher: ' + f.W.fin.name; }
+  else if (f.combo < FORMS[f.form].combo && Math.random() < 0.6 + cfg.diff * 0.15) startAttack(f, 'light');
 }
 
 // ---------- Effects ----------
@@ -667,6 +798,7 @@ function sfx(k) {
   else if (k === 'break') { noise(0.25, 1500, 0.6); ping(300, 0.3, 0.08, 'sawtooth'); }
   else if (k === 'ko') { ping(120, 0.8, 0.14, 'sine'); noise(0.4, 300, 0.6); }
   else if (k === 'swing') noise(0.14, 1600, 0.15);
+  else if (k === 'fin') { noise(0.3, 2200, 0.25); ping(520, 0.3, 0.05, 'triangle'); setTimeout(() => ping(880, 0.3, 0.05, 'triangle'), 90); }
 }
 const PMAX = 400, pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3), parts = [];
 const pGeo = new THREE.BufferGeometry(); pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3)); pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
@@ -681,6 +813,34 @@ function updateParts(dt) {
   for (const p of parts) { if (n >= PMAX) break; const a = p.life / p.max; pPos[n * 3] = p.x; pPos[n * 3 + 1] = p.y; pPos[n * 3 + 2] = p.z; pCol[n * 3] = p.c.r * a; pCol[n * 3 + 1] = p.c.g * a; pCol[n * 3 + 2] = p.c.b * a; n++; }
   pGeo.setDrawRange(0, n); pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
 }
+function shockwave(a, r) {
+  for (let i = 0; i < 48; i++) { const t = (i / 48) * TAU; parts.push({ x: a.x + Math.cos(t) * 0.5, y: 0.08, z: a.z + Math.sin(t) * 0.5, vx: Math.cos(t) * r * 2.4, vy: 0.8, vz: Math.sin(t) * r * 2.4, life: 0.5, max: 0.5, c: new THREE.Color('#e8c890') }); }
+  sparks(a.x + Math.sin(a.yaw) * 1.2, 0.2, a.z + Math.cos(a.yaw) * 1.2, '#ffd08a', 24, 1.2);
+}
+// weapon trails: a ribbon between the weapon's base and tip over the last few frames
+const TRAIL_N = 14;
+function makeTrail() {
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(TRAIL_N * 6), cl = new Float32Array(TRAIL_N * 6), idx = [];
+  for (let i = 0; i < TRAIL_N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+  m.frustumCulled = false; m.visible = false; scene.add(m);
+  return { m, g, pos, cl, pts: [] };
+}
+function updateTrail(T, on, base, tip, hex) {
+  if (on) T.pts.unshift([base.clone(), tip.clone()]); else if (T.pts.length) T.pts.pop();
+  if (T.pts.length > TRAIL_N) T.pts.length = TRAIL_N;
+  T.m.visible = T.pts.length > 1;
+  if (!T.m.visible) return;
+  const c = col(hex), n = T.pts.length;
+  for (let i = 0; i < TRAIL_N; i++) {
+    const p = T.pts[Math.min(i, n - 1)], k = i < n ? Math.pow(1 - i / n, 1.5) : 0, j = i * 6;
+    T.pos[j] = p[0].x; T.pos[j + 1] = p[0].y; T.pos[j + 2] = p[0].z; T.pos[j + 3] = p[1].x; T.pos[j + 4] = p[1].y; T.pos[j + 5] = p[1].z;
+    T.cl[j] = c.r * k * 0.15; T.cl[j + 1] = c.g * k * 0.15; T.cl[j + 2] = c.b * k * 0.15; T.cl[j + 3] = c.r * k; T.cl[j + 4] = c.g * k; T.cl[j + 5] = c.b * k;
+  }
+  T.g.attributes.position.needsUpdate = true; T.g.attributes.color.needsUpdate = true;
+}
+function flash(hex) { const el = $('flash'); el.style.transition = 'none'; el.style.background = hex; el.style.opacity = REDUCED ? 0.12 : 0.32; requestAnimationFrame(() => { el.style.transition = 'opacity .35s'; el.style.opacity = 0; }); }
 let shakeA = 0;
 const shake = (a) => { if (!REDUCED) shakeA = Math.max(shakeA, a); };
 let toastT = 0;
@@ -745,7 +905,7 @@ function resize() { const dpr = Math.min(devicePixelRatio || 1, 2); renderer.set
 addEventListener('resize', resize); resize();
 
 // ---------- Rounds ----------
-function clearFighters() { for (const f of [P1, AI]) if (f) scene.remove(f.F.root); }
+function clearFighters() { for (const f of [P1, AI]) if (f) { scene.remove(f.F.root); scene.remove(f.trail.m); } }
 function startMatch() {
   clearFighters();
   const rw = COUNTER[cfg.weapon];
@@ -793,6 +953,7 @@ function drawPreview(dt) {
   if (pv.key !== key) { if (pv.F) pv.scene.remove(pv.F.root); pv.F = makeFighter(cfg.look, cfg.weapon); pv.scene.add(pv.F.root); pv.key = key; pv.F.cur = null; }
   pv.F.root.rotation.y = pv.yaw + Math.sin(time * 0.5) * 0.3;
   applyPose(pv.F, Object.assign({}, GUARD[cfg.weapon], { sx: GUARD[cfg.weapon].sx + Math.sin(time * 2.2) * 0.02 }), { moveAmt: 0, step: 0, moveF: 0, moveS: 0 }, dt);
+  placeShield(pv.F);
   pv.r.render(pv.scene, pv.cam);
 }
 function buildDesigner() {
@@ -800,7 +961,7 @@ function buildDesigner() {
   sw('skinSw', SKINS, 'skin'); sw('hairSw', HAIRS, 'hair'); sw('outSw', OUTFITS, 'out');
   for (const b of $('gSeg').children) { b.setAttribute('aria-pressed', String(b.dataset.g === cfg.look.g)); b.onclick = () => { cfg.look.g = b.dataset.g; save(); buildDesigner(); }; }
   for (const b of $('dSeg').children) { b.setAttribute('aria-pressed', String(+b.dataset.d === cfg.diff)); b.onclick = () => { cfg.diff = +b.dataset.d; save(); buildDesigner(); }; }
-  const cards = (id, obj, key) => { const box = $(id); box.innerHTML = ''; for (const k in obj) { const b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('small'); t.textContent = obj[k].name + (key === 'form' ? ' form' : ''); s.textContent = obj[k].note; b.append(t, s); b.setAttribute('aria-pressed', String(cfg[key] === k)); b.addEventListener('click', () => { cfg[key] = k; save(); buildDesigner(); }); box.append(b); } };
+  const cards = (id, obj, key) => { const box = $(id); box.innerHTML = ''; for (const k in obj) { const b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('small'); t.textContent = obj[k].name + (key === 'form' ? ' form' : ''); s.textContent = obj[k].note + (obj[k].fin ? '. Finisher: ' + obj[k].fin.name : ''); b.append(t, s); b.setAttribute('aria-pressed', String(cfg[key] === k)); b.addEventListener('click', () => { cfg[key] = k; save(); buildDesigner(); }); box.append(b); } };
   cards('wPick', WEAPONS, 'weapon'); cards('fPick', FORMS, 'form');
 }
 const save = () => store.set('dof-cfg', cfg);
@@ -824,6 +985,8 @@ function hud(dt) {
   $('pForm').textContent = WEAPONS[P1.weapon].name + ' · ' + FORMS[P1.form].name + ' form' + (P1.riposte > 0 ? ' · counter ready' : '');
   $('aForm').textContent = WEAPONS[AI.weapon].name + ' · ' + FORMS[AI.form].name + ' form';
   $('rnd').textContent = 'Round ' + round; $('score').textContent = score[0] + ' – ' + score[1];
+  const ready = state === 'fight' && P1.combo >= 2 && P1.comboT > 0 && (canAct(P1) || (P1.s === 'attack' && P1.atk && P1.atk.kind === 'light'));
+  const cb = $('combo'); cb.hidden = !ready; if (ready) cb.textContent = 'Combo ×' + P1.combo + ' · Heavy: ' + P1.W.fin.name;
   toastT -= dt; if (toastT <= 0) $('toast').hidden = true;
   hudT -= dt;
   if (hudT <= 0) { hudT = 0.5; const L = insights(), ul = $('mindL'); ul.innerHTML = ''; for (const s of L) { const li = document.createElement('li'); li.textContent = s; ul.append(li); } $('think').textContent = 'Now: ' + brain.think; }
@@ -832,7 +995,8 @@ function hud(dt) {
 // ---------- Main loop ----------
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now; time += dt;
+  const raw = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now;
+  const dt = hitstop > 0 ? raw * 0.15 : raw; hitstop -= raw; time += dt;
   for (const t of torches) { const k = 1 + Math.sin(time * 13 + t.ph) * 0.08 + Math.sin(time * 7.3 + t.ph * 2) * 0.06; t.L.intensity = 1.6 * k; t.fl.scale.set(0.12, 0.26 * k, 0.12); }
   if (state === 'fight' || state === 'roundEnd') {
     const block = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyL') || keys.has('TouchBlock');
