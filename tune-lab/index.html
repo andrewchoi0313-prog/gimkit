@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tune Lab</title>
+  <meta name="description" content="Make beats and melodies in your browser, then play them next to your own uploads, Suno songs and music links.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Figtree:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="studio">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="5.5" y="4" width="4.5" height="16" rx="1.2" fill="currentColor"/><rect x="14" y="4" width="4.5" height="16" rx="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5.2v13.6a.8.8 0 0 1-1.25.66L8.5 13.1V18a1 1 0 0 1-2 0V6a1 1 0 0 1 2 0v4.9l9.25-6.36A.8.8 0 0 1 19 5.2z" fill="currentColor"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5.2v13.6a.8.8 0 0 0 1.25.66l9.25-6.36V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v4.9L6.25 4.54A.8.8 0 0 0 5 5.2z" fill="currentColor"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c2 0 3.2.9 4.3 2.6l2.4 4.8c1.1 1.7 2.3 2.6 4.3 2.6H21M3 17h3.5c1.3 0 2.3-.4 3.1-1.2M14.4 8.2C15.2 7.4 16.2 7 17.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7 9.5l5-5 5 5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span>Tune Lab</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button id="tab-studio" class="tab" role="tab" aria-selected="true" aria-controls="studio">Studio</button>
+      <button id="tab-player" class="tab" role="tab" aria-selected="false" aria-controls="player" tabindex="-1">Player</button>
+    </nav>
+    <div id="mini" class="mini" hidden>
+      <button id="mini-toggle" class="icon-btn small" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
+      <button id="mini-title" class="mini-title" title="Open the Player"></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============================== STUDIO ============================== -->
+    <section id="studio" class="view" role="tabpanel" aria-labelledby="tab-studio">
+      <div class="deck">
+        <div class="deck-top">
+          <div class="songbar">
+            <div class="song-name">
+              <label for="song-name" class="sr-only">Song name</label>
+              <input id="song-name" type="text" maxlength="80" autocomplete="off" spellcheck="false">
+              <span id="save-state" class="save-state" aria-live="polite"></span>
+            </div>
+            <div class="songbar-actions">
+              <label for="song-picker" class="sr-only">Open a song</label>
+              <select id="song-picker"></select>
+              <button id="save-btn" class="btn primary">Save</button>
+              <button id="undo-btn" class="icon-btn" aria-label="Undo" title="Undo (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
+              <button id="redo-btn" class="icon-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg><use href="#i-redo"/></svg></button>
+              <button id="share-btn" class="btn"><svg><use href="#i-link"/></svg><span class="only-site">Copy link</span><span class="only-embedded">Copy code</span></button>
+              <button id="export-btn" class="btn" title="Download as an audio file"><svg><use href="#i-download"/></svg><span class="only-site">WAV</span><span class="only-embedded">MP3</span></button>
+              <button id="to-player-btn" class="btn"><svg><use href="#i-play"/></svg>Add to Player</button>
+            </div>
+          </div>
+          <div class="transport">
+            <button id="play-btn" class="play-btn" aria-label="Play">
+              <svg class="when-stopped"><use href="#i-play"/></svg>
+              <svg class="when-playing"><use href="#i-stop"/></svg>
+            </button>
+            <div class="field bpm-field">
+              <label for="bpm">Tempo</label>
+              <div class="stepper">
+                <button class="icon-btn small" data-bpm="-1" aria-label="Slower">−</button>
+                <input id="bpm" type="number" inputmode="numeric" min="60" max="200" step="1">
+                <button class="icon-btn small" data-bpm="1" aria-label="Faster">+</button>
+              </div>
+              <span class="unit">BPM</span>
+            </div>
+            <div class="field">
+              <label for="swing">Swing <output id="swing-out" for="swing"></output></label>
+              <input id="swing" type="range" min="0" max="100" step="1">
+            </div>
+            <div class="field">
+              <label for="steps">Steps</label>
+              <select id="steps"><option value="16">16 (1 bar)</option><option value="32">32 (2 bars)</option></select>
+            </div>
+            <div class="field">
+              <label for="key">Key</label>
+              <select id="key"></select>
+            </div>
+            <div class="field">
+              <label for="scale">Scale</label>
+              <select id="scale"></select>
+            </div>
+            <div class="field">
+              <label for="reverb">Reverb <output id="reverb-out" for="reverb"></output></label>
+              <input id="reverb" type="range" min="0" max="100" step="1">
+            </div>
+            <div class="field">
+              <label for="loops" title="How many times the loop repeats in the Player and in downloads">Repeats</label>
+              <select id="loops"></select>
+            </div>
+          </div>
+        </div>
+
+        <section class="track drums" id="track-drums" aria-labelledby="drums-title">
+          <header class="track-head">
+            <h2 id="drums-title">Drums</h2>
+            <div class="track-controls">
+              <button class="mute" data-mute="drums" aria-pressed="false">Mute</button>
+              <label class="vol"><span>Volume</span><input type="range" min="0" max="100" data-volume="drums"></label>
+              <button class="link-btn" data-clear="drums">Clear</button>
+            </div>
+          </header>
+          <div class="grid-scroll"><div class="grid" id="grid-drums" role="grid" aria-label="Drum pattern"></div></div>
+        </section>
+
+        <section class="track melody" id="track-melody" aria-labelledby="melody-title">
+          <header class="track-head">
+            <h2 id="melody-title">Melody</h2>
+            <div class="track-controls">
+              <label class="sel"><span>Sound</span><select id="melody-instrument"></select></label>
+              <label class="sel"><span>Note length</span><select id="melody-length"></select></label>
+              <div class="octave" role="group" aria-label="Melody octave">
+                <button class="icon-btn small" data-octave="melody" data-dir="-1" aria-label="Octave down">−</button>
+                <span id="melody-octave"></span>
+                <button class="icon-btn small" data-octave="melody" data-dir="1" aria-label="Octave up">+</button>
+              </div>
+              <label class="vol"><span>Echo</span><input id="melody-echo" type="range" min="0" max="100"></label>
+              <button class="mute" data-mute="melody" aria-pressed="false">Mute</button>
+              <label class="vol"><span>Volume</span><input type="range" min="0" max="100" data-volume="melody"></label>
+              <button class="link-btn" data-clear="melody">Clear</button>
+            </div>
+          </header>
+          <div class="grid-scroll"><div class="grid pitched" id="grid-melody" role="grid" aria-label="Melody notes"></div></div>
+        </section>
+
+        <section class="track bass" id="track-bass" aria-labelledby="bass-title">
+          <header class="track-head">
+            <h2 id="bass-title">Bass</h2>
+            <div class="track-controls">
+              <label class="sel"><span>Sound</span><select id="bass-instrument"></select></label>
+              <label class="sel"><span>Note length</span><select id="bass-length"></select></label>
+              <div class="octave" role="group" aria-label="Bass octave">
+                <button class="icon-btn small" data-octave="bass" data-dir="-1" aria-label="Octave down">−</button>
+                <span id="bass-octave"></span>
+                <button class="icon-btn small" data-octave="bass" data-dir="1" aria-label="Octave up">+</button>
+              </div>
+              <button class="mute" data-mute="bass" aria-pressed="false">Mute</button>
+              <label class="vol"><span>Volume</span><input type="range" min="0" max="100" data-volume="bass"></label>
+              <button class="link-btn" data-clear="bass">Clear</button>
+            </div>
+          </header>
+          <div class="grid-scroll"><div class="grid pitched" id="grid-bass" role="grid" aria-label="Bass notes"></div></div>
+        </section>
+
+        <section class="track keys" aria-labelledby="keys-title">
+          <header class="track-head">
+            <h2 id="keys-title">Keyboard</h2>
+            <p class="keys-hint">Plays the <b id="keys-sound">Pluck</b>. Use your mouse, touch, or keys <kbd>Z</kbd>–<kbd>M</kbd> and <kbd>Q</kbd>–<kbd>I</kbd>. Dots mark notes in the scale.</p>
+            <button id="rec-btn" class="rec" aria-pressed="false"><svg><use href="#i-rec"/></svg>Record</button>
+          </header>
+          <div class="piano-scroll"><div id="piano" class="piano" aria-label="Piano keyboard"></div></div>
+          <p id="rec-hint" class="rec-hint" hidden>Recording: notes you play land in the Melody grid on the nearest step. Press Play to start the loop.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- ============================== PLAYER ============================== -->
+    <section id="player" class="view" role="tabpanel" aria-labelledby="tab-player" hidden>
+      <div class="player-layout">
+        <div class="now">
+          <div class="art-wrap">
+            <img id="art" class="art" alt="" width="240" height="240">
+            <div id="embed" class="embed" hidden></div>
+          </div>
+          <div class="now-meta">
+            <p id="now-source" class="now-source">Nothing playing</p>
+            <h2 id="now-title" class="now-title">Pick a song</h2>
+            <p id="now-sub" class="now-sub">Choose something from your library, or add a song.</p>
+          </div>
+          <a id="open-link" class="btn open-link" target="_blank" rel="noopener noreferrer" hidden><svg aria-hidden="true"><use href="#i-external"/></svg><span id="open-link-text">Open link</span></a>
+          <canvas id="viz" class="viz" aria-hidden="true"></canvas>
+          <div class="seek">
+            <span id="time-cur" class="time">0:00</span>
+            <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek" disabled>
+            <span id="time-dur" class="time">0:00</span>
+          </div>
+          <div class="controls">
+            <button id="shuffle-btn" class="icon-btn" aria-label="Shuffle" aria-pressed="false"><svg><use href="#i-shuffle"/></svg></button>
+            <button id="prev-btn" class="icon-btn" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
+            <button id="pp-btn" class="play-btn" aria-label="Play">
+              <svg class="when-stopped"><use href="#i-play"/></svg>
+              <svg class="when-playing"><use href="#i-pause"/></svg>
+            </button>
+            <button id="next-btn" class="icon-btn" aria-label="Next"><svg><use href="#i-next"/></svg></button>
+            <button id="repeat-btn" class="icon-btn repeat" aria-label="Repeat: off"><svg><use href="#i-repeat"/></svg><span class="one">1</span></button>
+          </div>
+          <label class="volume"><svg aria-hidden="true"><use href="#i-volume"/></svg><span class="sr-only">Volume</span><input id="volume" type="range" min="0" max="100"></label>
+          <p id="player-msg" class="player-msg" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="side">
+          <section class="add" aria-labelledby="add-title">
+            <h2 id="add-title">Add music</h2>
+            <label id="drop" class="drop" for="file-input">
+              <svg aria-hidden="true"><use href="#i-upload"/></svg>
+              <span><strong>Drop songs here or choose files</strong>
+              MP3, WAV, M4A, OGG or FLAC. Songs you download from Suno work too.</span>
+            </label>
+            <input id="file-input" type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.webm,.mp4" multiple class="sr-only">
+            <form id="link-form" class="link-form" novalidate>
+              <label for="link-input">Or paste a link</label>
+              <div class="link-row">
+                <input id="link-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://suno.com/song/…">
+                <button id="link-add" class="btn primary" type="button">Add</button>
+              </div>
+              <p class="hint only-site">Works with Suno song links, YouTube, SoundCloud, Dropbox, Google Drive, and direct links to audio files.</p>
+              <p class="hint only-embedded">Links are kept in your library and open on their own site, because other sites' players can't run inside this page. To play a Suno song here, download it from Suno and add the file above.</p>
+              <p id="link-error" class="error" role="alert" hidden></p>
+            </form>
+          </section>
+
+          <section class="library" aria-labelledby="library-title">
+            <header class="library-head">
+              <h2 id="library-title">Library <span id="library-count" class="count"></span></h2>
+              <div class="chips" role="group" aria-label="Show">
+                <button class="chip" data-filter="all" aria-pressed="true">All</button>
+                <button class="chip" data-filter="song" aria-pressed="false">Made here</button>
+                <button class="chip" data-filter="file" aria-pressed="false">Uploads</button>
+                <button class="chip" data-filter="link" aria-pressed="false">Links</button>
+              </div>
+            </header>
+            <ol id="library-list" class="library-list"></ol>
+            <p id="library-empty" class="empty" hidden></p>
+            <p id="storage-note" class="storage-note"></p>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p id="foot-note">Everything you make and add stays in this browser. Nothing is uploaded anywhere.</p>
+  </footer>
+
+  <dialog id="ask" class="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
+    <h2 id="ask-title" class="ask-title"></h2>
+    <p id="ask-text" class="ask-text"></p>
+    <label id="ask-field" class="ask-field" hidden>
+      <span id="ask-label" class="sr-only"></span>
+      <input id="ask-input" type="text" autocomplete="off" spellcheck="false">
+    </label>
+    <p id="ask-error" class="error" role="alert" hidden></p>
+    <div class="ask-actions">
+      <button id="ask-cancel" class="btn" type="button">Cancel</button>
+      <button id="ask-ok" class="btn primary" type="button">OK</button>
+    </div>
+  </dialog>
+
+  <script src="src/music.js"></script>
+  <script src="src/links.js"></script>
+  <script src="src/id3.js"></script>
+  <script src="src/wav.js"></script>
+  <script src="src/demos.js"></script>
+  <script src="src/synth.js"></script>
+  <script src="src/store.js"></script>
+  <script src="src/core.js"></script>
+  <script src="src/studio.js"></script>
+  <script src="src/player.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>

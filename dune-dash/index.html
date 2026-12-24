@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dune Dash</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&family=Barlow:wght@500;600;700;800&display=swap">
+<style>
+/* VOICE playful and fast: an arcade racer a kid picks up in five seconds
+   IDEA a neon race loop floating in deep space: it curves, climbs, dips and crosses over itself; the garage is a turntable floating beside the start
+   PICTURE the 3D car chased along the loop past swinging axes and hammers, a ringed planet and a nebula behind, cyan boost glow
+   COLOUR sunset coral sky into peach, plum ink #2a1633, coral #ff5a36, boost cyan #16c8d8, sun gold #ffc23d
+   TYPE Russo One (racing numerals and titles) + Barlow (text)
+   LAYOUT the game fills the screen; garage panel left on laptops, bottom sheet on phones; HUD corners, touch pedals at the bottom */
+:root{color-scheme:light dark;--ink:light-dark(#2a1633,#fff3e6);--muted:light-dark(#6b5570,#d9c4d6);--panel:light-dark(rgb(255 247 236/.94),rgb(36 20 48/.94));--line:light-dark(#ecd6c4,#4b3258);--coral:#ff5a36;--cyan:#16c8d8;--gold:#ffc23d;--plum:#2a1633}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0618;color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+button{font:inherit;color:inherit;cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+h1,h2,.num{font-family:'Russo One',Barlow,sans-serif;font-weight:400}
+
+/* Garage */
+.garage{position:absolute;left:max(20px,env(safe-area-inset-left));top:max(20px,env(safe-area-inset-top));bottom:20px;width:390px;overflow:auto;padding:22px;border-radius:22px;background:var(--panel);box-shadow:0 20px 60px rgb(60 10 40/.28);backdrop-filter:blur(6px)}
+.garage h1{margin:0;font-size:46px;line-height:1.02;letter-spacing:.01em;color:var(--coral)}
+.garage h1 span{color:var(--ink)}
+.tag{margin:6px 0 16px;color:var(--muted);font-weight:600}
+.sec{margin-top:16px}
+.sec h2{margin:0 0 8px;font-size:15px;letter-spacing:.02em}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sw{width:36px;height:36px;border-radius:50%;border:3px solid var(--panel);box-shadow:0 0 0 2px var(--line);padding:0}
+.sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+.pick{position:relative;width:36px;height:36px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px var(--line);background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)}
+.pick input{position:absolute;inset:-8px;width:60px;height:60px;opacity:0;cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.opt{min-height:44px;border:2px solid var(--line);border-radius:12px;background:transparent;font-weight:700;padding:6px 4px}
+.opt[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.numrow{display:flex;align-items:center;gap:10px;margin-top:8px;font-weight:700}
+.numrow input{width:84px;min-height:40px;font:16px 'Russo One',sans-serif;border:2px solid var(--line);border-radius:10px;padding:4px 10px;background:transparent;color:var(--ink)}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mode{text-align:left;border:2px solid var(--line);border-radius:14px;background:transparent;padding:10px 12px;display:grid;gap:2px;min-height:44px}
+.mode b{font:15px 'Russo One',sans-serif}
+.mode small{color:var(--muted);font-size:13px;line-height:1.3}
+.mode .best{font-weight:800;font-size:13px;color:var(--coral)}
+.mode[aria-pressed=true]{border-color:var(--coral);background:color-mix(in srgb,var(--coral) 12%,transparent)}
+.go{margin-top:18px;width:100%;min-height:58px;border:0;border-radius:16px;background:var(--coral);color:#fff;font:24px 'Russo One',sans-serif;letter-spacing:.04em;box-shadow:inset 0 -5px 0 rgb(0 0 0/.18)}
+.go:active{transform:translateY(1px)}
+.keys{margin:12px 0 0;color:var(--muted);font-size:14px}
+kbd{font:700 12px Barlow,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px}
+.mute{position:absolute;top:18px;right:18px;width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:transparent;font-size:18px}
+
+/* HUD */
+.hud{position:absolute;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 0 rgb(60 10 40/.35)}
+.hud .tl{position:absolute;left:max(18px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top))}
+.hud .tc{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);text-align:center}
+.hud .tr{position:absolute;right:max(18px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:flex;gap:8px;align-items:flex-start;pointer-events:auto}
+.score{font:44px/1 'Russo One',sans-serif}
+.sub{font-weight:800;font-size:15px;opacity:.92}
+.hearts{font-size:28px;letter-spacing:4px}
+.clock{font:40px/1 'Russo One',sans-serif}
+.clock.low{color:#ffe14d}
+.speed{text-align:right;font:30px/1 'Russo One',sans-serif;pointer-events:none}
+.speed small{display:block;font:800 13px Barlow,sans-serif}
+.hbtn{width:44px;height:44px;border-radius:50%;border:0;background:rgb(42 22 51/.45);color:#fff;font-size:18px}
+.nitro{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));display:grid;gap:6px}
+.nitro .lab{font:16px 'Russo One',sans-serif}
+.bars{display:flex;gap:5px}
+.bars i{width:46px;height:14px;border-radius:7px;background:rgb(42 22 51/.4);overflow:hidden;position:relative}
+.bars i::after{content:'';position:absolute;inset:0;width:var(--f,0%);background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+.pop{position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);font:34px 'Russo One',sans-serif;color:#fff;opacity:0;transition:opacity .2s}
+.pop.on{opacity:1}
+.count{position:absolute;inset:0;display:grid;place-items:center;font:min(30vw,180px)/1 'Russo One',sans-serif;color:#fff;text-shadow:0 6px 0 rgb(60 10 40/.3);pointer-events:none}
+.flash{position:absolute;inset:0;background:#ff2d3d;opacity:0;pointer-events:none;transition:opacity .35s}
+
+/* Touch pedals */
+.touch{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;padding:0 14px;pointer-events:none}
+.touch button{pointer-events:auto;width:72px;height:76px;border-radius:22px;border:0;background:rgb(42 22 51/.42);color:#fff;font:28px 'Russo One',sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+.touch .boost{width:84px;background:var(--cyan);color:var(--plum);font-size:17px}
+.touch .drift{width:80px;background:var(--gold);color:var(--plum);font-size:17px}
+.touch .pair{display:flex;gap:10px}
+.touch .stack{display:grid;gap:8px}
+.touch .stack .pair button{height:54px}
+.touch .gas{width:auto;background:#7dff8a;color:var(--plum);font-size:20px}
+
+/* Overlays */
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgb(42 22 51/.42);padding:16px}
+.card{width:min(380px,100%);padding:26px;border-radius:22px;background:var(--panel);text-align:center;box-shadow:0 20px 60px rgb(60 10 40/.35)}
+.card h2{margin:0;font-size:36px;line-height:1.05;color:var(--coral)}
+.card .big{font:52px/1.1 'Russo One',sans-serif;margin:10px 0 0}
+.card p{margin:6px 0;color:var(--muted);font-weight:600}
+.newbest{display:inline-block;margin-top:6px;padding:2px 12px;border-radius:999px;background:var(--gold);color:var(--plum);font-weight:800}
+.row{display:grid;gap:8px;margin-top:18px}
+.btn2{min-height:48px;border-radius:14px;border:2px solid var(--line);background:transparent;font-weight:800;font-size:17px}
+.btn2.main{background:var(--coral);border-color:var(--coral);color:#fff;font:20px 'Russo One',sans-serif}
+.nogl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-weight:700;color:var(--plum)}
+
+@media (max-width:800px){
+  .garage{left:10px;right:10px;top:auto;bottom:max(10px,env(safe-area-inset-bottom));width:auto;max-height:56dvh;padding:16px}
+  .garage h1{font-size:34px}
+  .score{font-size:34px}.clock{font-size:32px}.speed{font-size:24px}
+}
+@media (pointer:fine){.touch{display:none}}
+@media (pointer:coarse){.nitro{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 92px)}}
+@media (max-width:520px){.hud .tc{top:calc(max(14px,env(safe-area-inset-top)) + 62px)}}
+@media (prefers-reduced-motion:reduce){.pop,.flash{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<section id="garage" class="garage" aria-labelledby="title">
+  <h1 id="title">Dune <span>Dash</span></h1>
+  <p class="tag">Loop the star track: dodge swinging axes and hammers, grab nitro, top 300 km/h.</p>
+  <button id="mute1" class="mute" aria-label="Sound on" title="Sound">🔊</button>
+  <div class="sec"><h2>Paint</h2><div id="paint" class="swatches"></div></div>
+  <div class="sec"><h2>Body</h2><div id="body" class="seg"></div></div>
+  <div class="sec"><h2>Livery</h2><div id="decal" class="seg"></div>
+    <label id="numrow" class="numrow" hidden>Race number <input id="num" type="number" min="0" max="99" inputmode="numeric"></label></div>
+  <div class="sec"><h2>Game mode</h2><div id="modes" class="modes"></div></div>
+  <button id="start" class="go">RACE</button>
+  <p class="keys">Hold <kbd>W</kbd> or <kbd>↑</kbd> to drive, <kbd>S</kbd> or <kbd>↓</kbd> to brake · <kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> steer through the curves: the game helps while you steer, hands off and you'll hit the wall · hold <kbd>Shift</kbd> while turning to drift, let go for a turbo · <kbd>Space</kbd> nitro · <kbd>P</kbd> pause. On a phone, hold GAS and steer with the arrows or by dragging.</p>
+</section>
+
+<div id="hud" class="hud" hidden>
+  <div class="tl"><div id="score" class="score">0</div><div id="dist" class="sub">0 m</div></div>
+  <div class="tc"><div id="hearts" class="hearts" aria-label="Lives"></div><div id="clock" class="clock" hidden>60</div><div id="modeName" class="sub"></div></div>
+  <div class="tr"><div class="speed"><span id="kmh">0</span><small>KM/H</small></div>
+    <button id="mute2" class="hbtn" aria-label="Sound on">🔊</button><button id="pauseBtn" class="hbtn" aria-label="Pause">❚❚</button></div>
+  <div class="nitro"><span class="lab">NITRO</span><div class="bars"><i id="n0"></i><i id="n1"></i><i id="n2"></i></div></div>
+  <div id="pop" class="pop"></div>
+  <div id="flash" class="flash"></div>
+</div>
+<div id="count" class="count" hidden></div>
+
+<div id="touch" class="touch" hidden>
+  <div class="pair"><button id="tLeft" aria-label="Left">◀</button><button id="tRight" aria-label="Right">▶</button></div>
+  <div class="stack"><div class="pair"><button id="tDrift" class="drift">DRIFT</button><button id="tBoost" class="boost">NITRO</button></div><button id="tGas" class="gas" aria-label="Gas">GAS</button></div>
+</div>
+
+<div id="pause" class="overlay" hidden><div class="card"><h2>Paused</h2>
+  <div class="row"><button id="resume" class="btn2 main">Resume</button><button id="restart1" class="btn2">Restart</button><button id="toGarage1" class="btn2">Garage</button></div></div></div>
+
+<div id="over" class="overlay" hidden><div class="card"><h2 id="overTitle">Wrecked!</h2>
+  <div id="overScore" class="big">0</div><p id="overDetail"></p><div id="newBest" class="newbest" hidden>New best!</div><p id="overBest"></p>
+  <div class="row"><button id="again" class="btn2 main">Race again</button><button id="toGarage2" class="btn2">Garage</button></div></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('dune-dash.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('dune-dash.' + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+const COLORS = [['Sunset red', '#e63946'], ['Tangerine', '#ff8c1a'], ['Lemon', '#ffd23f'], ['Mint', '#2ec4a6'], ['Sky', '#3a86ff'], ['Grape', '#7b2cbf'], ['Bubblegum', '#ff5fa2'], ['Snow', '#f4f1ea'], ['Graphite', '#33344a']];
+const DESIGNS = [['racer', 'F1'], ['muscle', 'Muscle'], ['buggy', 'Buggy'], ['truck', 'Pickup']];
+const DECALS = [['none', 'Plain'], ['stripes', 'Stripes'], ['checker', 'Checker'], ['number', 'Number']];
+const MODES = {
+  classic: { name: 'Classic', desc: 'Three lives. The speed keeps climbing.', base: 72, max: 80, accel: 0.12, lives: 3 },
+  time: { name: 'Time Attack', desc: '60 seconds. Crashes cost 3 s, boosts add time.', base: 75, max: 82, accel: 0.15, lives: Infinity, time: 60 },
+  hardcore: { name: 'One Hit', desc: 'Fastest, one life, double points.', base: 80, max: 88, accel: 0.15, lives: 1, mult: 2 },
+  zen: { name: 'Cruise', desc: 'No crashes. Smash through and collect boosts.', base: 62, max: 68, accel: 0.1, lives: Infinity, zen: true },
+};
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const cfg = Object.assign({ color: '#e63946', design: 'racer', decal: 'stripes', number: 7, mode: 'classic', muted: false }, store.get('cfg', {}));
+const best = store.get('best', {});
+const saveCfg = () => store.set('cfg', cfg);
+
+// ---------- Renderer ----------
+let renderer;
+try {
+  if (!window.THREE) throw new Error('no three');
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (e) {
+  $('stage').innerHTML = '<div class="nogl">Dune Dash needs 3D graphics (WebGL), which this browser or device has turned off.</div>';
+  $('garage').hidden = true;
+}
+
+if (renderer) {
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+$('stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(66, 1, 0.1, 6000);
+
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.encoding = THREE.sRGBEncoding;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
+  return t;
+}
+
+// ---------- Space ----------
+// Deep space all around: a nebula dome and stars that travel with the camera, a ringed planet far off.
+const skyTex = canvasTex(1024, 512, (g, w, h) => {
+  g.fillStyle = '#05030f'; g.fillRect(0, 0, w, h);
+  for (const [c, x, y, r] of [['rgba(92,40,170,0.75)', 0.2, 0.45, 260], ['rgba(20,90,170,0.6)', 0.6, 0.55, 300], ['rgba(190,40,140,0.55)', 0.84, 0.4, 210], ['rgba(30,150,170,0.45)', 0.42, 0.65, 190], ['rgba(92,40,170,0.5)', 1.0, 0.5, 200], ['rgba(92,40,170,0.5)', 0.0, 0.5, 200]]) {
+    const gr = g.createRadialGradient(x * w, y * h, 0, x * w, y * h, r);
+    gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(5,3,15,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }
+  for (let i = 0; i < 1800; i++) { const b = Math.random(); g.fillStyle = 'rgba(255,255,255,' + (0.2 + b * 0.7) + ')'; g.fillRect(Math.random() * w, Math.random() * h, b > 0.97 ? 2 : 1, b > 0.97 ? 2 : 1); }
+});
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false }));
+skyDome.renderOrder = -3;
+scene.add(skyDome);
+const stars = (() => {
+  const p = new Float32Array(2600 * 3);
+  for (let i = 0; i < 2600; i++) { const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(2600); p.set([v.x, v.y, v.z], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false, depthWrite: false }));
+  m.renderOrder = -2; scene.add(m); return m;
+})();
+const SUN_DIR = new THREE.Vector3(-0.62, 0.42, -0.66).normalize();
+const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(128, 128, (g, w) => {
+  const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(255,240,210,1)'); gr.addColorStop(0.35, 'rgba(255,170,110,0.35)'); gr.addColorStop(1, 'rgba(255,120,80,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, w);
+}), fog: false, depthWrite: false, transparent: true }));
+sunGlow.scale.set(620, 620, 1); sunGlow.renderOrder = -1;
+scene.add(sunGlow);
+const planet = new THREE.Mesh(new THREE.SphereGeometry(380, 48, 32), new THREE.MeshStandardMaterial({ roughness: 1, map: canvasTex(512, 256, (g, w, h) => {
+  const cols = ['#ff8a5c', '#ffc07a', '#d2577f', '#8a3fa8', '#ff9f6b', '#f4d29a'];
+  for (let y = 0; y < h; y += 4) { g.fillStyle = cols[Math.floor((Math.sin(y * 0.07) + Math.sin(y * 0.023) + 2) * 1.5) % cols.length]; g.fillRect(0, y, w, 4); }
+  for (let i = 0; i < 400; i++) { g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(Math.random() * w, Math.random() * h, 30, 2); }
+}) }));
+planet.position.set(-1500, 380, -1500); planet.rotation.z = 0.35;
+scene.add(planet);
+const ring = new THREE.Mesh(new THREE.RingGeometry(480, 760, 96), new THREE.MeshBasicMaterial({ color: 0xffd6a8, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }));
+ring.position.copy(planet.position); ring.rotation.set(-Math.PI / 2 + 0.3, 0.2, 0);
+scene.add(ring);
+
+scene.add(new THREE.HemisphereLight(0xb8c4ff, 0x3a2050, 0.75));
+const sunLight = new THREE.DirectionalLight(0xfff4e6, 1.05);
+scene.add(sunLight);
+
+// ---------- Track ----------
+// A trefoil loop: it curves the whole way, rises and dips, and passes over itself three times.
+const TRACK_W = 14, HALF = TRACK_W / 2, TILE = 20;
+const trackPoint = (t) => new THREE.Vector3(110 * (Math.sin(t) + 2 * Math.sin(2 * t)), 40 - 11 * Math.sin(3 * t) + 2.2 * Math.sin(12 * t), 110 * (Math.cos(t) - 2 * Math.cos(2 * t)));
+const TRK = (() => {
+  const N = 8000, raw = [], cum = [0];
+  for (let i = 0; i <= N; i++) raw.push(trackPoint((i / N) * Math.PI * 2));
+  for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + raw[i].distanceTo(raw[i - 1]));
+  const L = cum[N], n = Math.round(L / 2), ds = L / n;
+  const P = [], T = [], S = [], U = [], curv = [];
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const s = i * ds;
+    while (cum[k + 1] < s) k++;
+    P.push(new THREE.Vector3().lerpVectors(raw[k], raw[k + 1], (s - cum[k]) / (cum[k + 1] - cum[k])));
+  }
+  for (let i = 0; i < n; i++) T.push(new THREE.Vector3().subVectors(P[(i + 1) % n], P[(i - 1 + n) % n]).normalize());
+  const raw2 = [];
+  for (let i = 0; i < n; i++) raw2.push(new THREE.Vector3().crossVectors(T[(i - 1 + n) % n], T[(i + 1) % n]).y / (2 * ds));
+  for (let i = 0; i < n; i++) { let a = 0; for (let j = -12; j <= 12; j++) a += raw2[(i + j + n) % n]; curv.push(a / 25); }
+  const Y = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < n; i++) {
+    const s0 = new THREE.Vector3().crossVectors(T[i], Y).normalize(), u0 = new THREE.Vector3().crossVectors(s0, T[i]).normalize();
+    const b = Math.max(-0.2, Math.min(0.2, curv[i] * 18)), c = Math.cos(b), sn = Math.sin(b);
+    S.push(s0.clone().multiplyScalar(c).addScaledVector(u0, sn));
+    U.push(u0.clone().multiplyScalar(c).addScaledVector(s0, -sn));
+  }
+  return { L, n, ds, P, T, S, U, curv };
+})();
+const mkFrame = () => ({ P: new THREE.Vector3(), T: new THREE.Vector3(), S: new THREE.Vector3(), U: new THREE.Vector3(), curv: 0, s: 0 });
+const wrapS = (s) => ((s % TRK.L) + TRK.L) % TRK.L;
+const sDiff = (a, b) => { const d = wrapS(a - b); return d > TRK.L / 2 ? d - TRK.L : d; };
+function frameAt(s, out) {
+  s = wrapS(s);
+  const f = s / TRK.ds, i = Math.floor(f) % TRK.n, j = (i + 1) % TRK.n, a = f - Math.floor(f);
+  out.P.lerpVectors(TRK.P[i], TRK.P[j], a);
+  out.T.lerpVectors(TRK.T[i], TRK.T[j], a).normalize();
+  out.S.lerpVectors(TRK.S[i], TRK.S[j], a).normalize();
+  out.U.lerpVectors(TRK.U[i], TRK.U[j], a).normalize();
+  out.curv = TRK.curv[i] * (1 - a) + TRK.curv[j] * a; out.s = s;
+  return out;
+}
+const basisM = new THREE.Matrix4(), negT = new THREE.Vector3();
+// Orients an object to the track at a frame: x across, y up off the road, -z along the track.
+function alignTo(obj, F) { basisM.makeBasis(F.S, F.U, negT.copy(F.T).negate()); obj.quaternion.setFromRotationMatrix(basisM); }
+
+// A strip running the whole loop between two cross-section points [across, up].
+function ribbon(a, b, mat, i0, i1) {
+  i0 = i0 || 0; i1 = i1 || TRK.n;
+  const cnt = i1 - i0 + 1, pos = new Float32Array(cnt * 6), uv = new Float32Array(cnt * 4), idx = [];
+  for (let c = 0; c < cnt; c++) {
+    const k = (i0 + c) % TRK.n, P = TRK.P[k], S = TRK.S[k], U = TRK.U[k];
+    for (let e = 0; e < 2; e++) {
+      const o = e ? b : a, q = (c * 2 + e) * 3;
+      pos[q] = P.x + S.x * o[0] + U.x * o[1]; pos[q + 1] = P.y + S.y * o[0] + U.y * o[1]; pos[q + 2] = P.z + S.z * o[0] + U.z * o[1];
+      uv[(c * 2 + e) * 2] = e; uv[(c * 2 + e) * 2 + 1] = (c * TRK.ds) / TILE;
+    }
+    if (c < cnt - 1) { const v = c * 2; idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); scene.add(m); return m;
+}
+const roadTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#211d3a'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1800; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+  g.fillStyle = '#ffffff'; g.fillRect(6, 0, 6, h); g.fillRect(w - 12, 0, 6, h);
+  g.fillStyle = 'rgba(255,255,255,0.5)'; for (const x of [w / 3, (2 * w) / 3]) g.fillRect(x - 2, 0, 4, h / 2);
+}, true);
+const roadGlow = canvasTex(256, 16, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#35e0ff'; g.fillRect(6, 0, 6, h); g.fillStyle = '#ff4fd8'; g.fillRect(w - 12, 0, 6, h); }, true);
+const road = ribbon([-HALF, 0], [HALF, 0], new THREE.MeshStandardMaterial({ map: roadTex, emissiveMap: roadGlow, emissive: 0xffffff, roughness: 0.8, metalness: 0.05 }));
+road.receiveShadow = true;
+const hullMat = new THREE.MeshStandardMaterial({ color: 0x2b2650, roughness: 0.45, metalness: 0.6, side: THREE.DoubleSide });
+for (const sd of [-1, 1]) {
+  ribbon([sd * HALF, 0], [sd * HALF, 0.9], hullMat).receiveShadow = true;
+  ribbon([sd * HALF, 0.9], [sd * (HALF + 0.45), 0.9], new THREE.MeshBasicMaterial({ color: sd < 0 ? 0x35e0ff : 0xff4fd8, side: THREE.DoubleSide }));
+  ribbon([sd * (HALF + 0.45), 0.9], [sd * (HALF + 0.45), -0.9], hullMat);
+  ribbon([sd * (HALF + 0.46), -0.55], [sd * (HALF + 0.46), -0.75], new THREE.MeshBasicMaterial({ color: 0x9b5cff, side: THREE.DoubleSide }));
+}
+ribbon([-HALF - 0.45, -0.9], [HALF + 0.45, -0.9], hullMat).castShadow = true;
+const checker = canvasTex(256, 64, (g, w, h) => { for (let y = 0; y < 2; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#111' : '#fff'; g.fillRect(x * 32, y * 32, 32, 32); } }, true);
+checker.repeat.set(1, 5);
+ribbon([-HALF, 0.03], [HALF, 0.03], new THREE.MeshStandardMaterial({ map: checker, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }), 0, 2).receiveShadow = true;
+
+// ---------- Materials and parts ----------
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+Object.assign(sunLight.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 130 });
+sunLight.shadow.bias = -0.0004;
+sunLight.shadow.normalBias = 0.03;
+scene.add(sunLight.target);
+
+// Reflections come from the nebula and the star, so paint and glass pick up space.
+const envTex = canvasTex(512, 256, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, '#2a1c5c'); gr.addColorStop(0.45, '#6a4bb0'); gr.addColorStop(0.5, '#c58fd8'); gr.addColorStop(0.56, '#3a2a6a'); gr.addColorStop(1, '#120c26');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  const s = g.createRadialGradient(w * 0.25, h * 0.3, 2, w * 0.25, h * 0.3, 70);
+  s.addColorStop(0, 'rgba(255,250,232,1)'); s.addColorStop(1, 'rgba(255,250,232,0)');
+  g.fillStyle = s; g.fillRect(0, 0, w, h);
+});
+envTex.mapping = THREE.EquirectangularReflectionMapping;
+let envMap = null;
+try { const pm = new THREE.PMREMGenerator(renderer); envMap = pm.fromEquirectangular(envTex).texture; pm.dispose(); } catch (e) {}
+
+const std = (color, extra) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6 }, extra));
+const MAT = {
+  dark: std(0x1f1d2b, { roughness: 0.45 }), carbon: std(0x17161e, { roughness: 0.3, metalness: 0.4 }),
+  glass: std(0x14202e, { roughness: 0.04, metalness: 0.9 }), tyre: std(0x1b1a20, { roughness: 0.85 }),
+  rim: std(0x2b2b35, { roughness: 0.25, metalness: 0.9 }), hub: std(0xd8dae3, { roughness: 0.2, metalness: 0.95 }),
+  head: std(0xfff6d8, { emissive: 0xfff1b8, emissiveIntensity: 1.1, roughness: 0.1 }),
+  tail: std(0xff2d3d, { emissive: 0xff1f30, emissiveIntensity: 0.9, roughness: 0.2 }),
+  helmet: std(0xffd23f, { roughness: 0.2, metalness: 0.2 }),
+  cone: std(0xff6a1a), white: std(0xffffff), rock: std(0xb06a3c, { flatShading: true, roughness: 0.9 }), cactus: std(0x3f9a5a, { roughness: 0.8 }), post: std(0x8a6a4a),
+  nitro: std(0x16c8d8, { emissive: 0x0aa6b8, emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.3 }),
+  heart: std(0xff3b5c, { emissive: 0xd01b3c, emissiveIntensity: 0.6 }),
+  flame: new THREE.MeshBasicMaterial({ color: 0x6ff3ff, transparent: true, opacity: 0.85 }),
+};
+// Only shiny parts reflect the sky; tyres and sand stay matte.
+for (const [m, k] of [[MAT.glass, 0.9], [MAT.hub, 0.8], [MAT.rim, 0.5], [MAT.carbon, 0.35], [MAT.helmet, 0.5]]) { m.envMap = envMap; m.envMapIntensity = k; }
+const cache = new Map();
+const cached = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
+function boxGeo(w, h, l) { return cached('box' + w + ',' + h + ',' + l, () => new THREE.BoxGeometry(w, h, l)); }
+function box(parent, w, h, l, mat, x, y, z) { const m = new THREE.Mesh(boxGeo(w, h, l), mat); m.position.set(x, y, z); parent.add(m); return m; }
+function add(parent, geo, mat, x, y, z) { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); parent.add(m); return m; }
+function shade(obj) { obj.traverse((o) => { if (o.isMesh && o.material !== MAT.flame) { o.castShadow = true; o.receiveShadow = true; } }); return obj; }
+
+// Merges vertices that share a position, so curved surfaces shade smoothly.
+function smooth(g) {
+  const pos = g.attributes.position, uv = g.attributes.uv;
+  const seen = new Map(), P = [], U = [], I = [];
+  for (let i = 0; i < pos.count; i++) {
+    const k = Math.round(pos.getX(i) * 1e4) + ',' + Math.round(pos.getY(i) * 1e4) + ',' + Math.round(pos.getZ(i) * 1e4);
+    let j = seen.get(k);
+    if (j === undefined) { j = P.length / 3; seen.set(k, j); P.push(pos.getX(i), pos.getY(i), pos.getZ(i)); U.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0); }
+    I.push(j);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  out.setIndex(I);
+  out.computeVertexNormals();
+  return out;
+}
+
+// A polygon with every corner rounded.
+function roundedShape(pts, r) {
+  const s = new THREE.Shape();
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i + n - 1) % n], p1 = pts[i], p2 = pts[(i + 1) % n];
+    const d1 = Math.hypot(p0[0] - p1[0], p0[1] - p1[1]), d2 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const rr = Math.min(r, d1 / 2, d2 / 2);
+    const a = [p1[0] + (p0[0] - p1[0]) * rr / d1, p1[1] + (p0[1] - p1[1]) * rr / d1];
+    const b = [p1[0] + (p2[0] - p1[0]) * rr / d2, p1[1] + (p2[1] - p1[1]) * rr / d2];
+    if (i === 0) s.moveTo(a[0], a[1]); else s.lineTo(a[0], a[1]);
+    s.quadraticCurveTo(p1[0], p1[1], b[0], b[1]);
+  }
+  s.closePath();
+  return s;
+}
+
+// A side profile (u along the car, front negative; v height) pushed out
+// across the car with rounded edges: the base of every car body.
+function profileGeo(key, pts, width, r, bevel) {
+  return cached('p:' + key + ':' + width, () => {
+    const b = Math.min(bevel, width / 2 - 0.005);
+    const g = new THREE.ExtrudeGeometry(roundedShape(pts, r), { depth: width - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 6, curveSegments: 10 });
+    g.translate(0, 0, -(width - 2 * b) / 2);
+    g.rotateY(-Math.PI / 2);
+    return smooth(g);
+  });
+}
+
+// A wing section: teardrop profile, leading edge forward.
+function airfoilGeo(span, chord, t) {
+  return cached('foil' + span + ',' + chord + ',' + t, () => {
+    const c = chord, s = new THREE.Shape();
+    s.moveTo(-c / 2, 0);
+    s.bezierCurveTo(-c / 2, t * 0.9, -c * 0.2, t, 0, t * 0.8);
+    s.bezierCurveTo(c * 0.25, t * 0.6, c * 0.45, t * 0.15, c / 2, 0);
+    s.bezierCurveTo(c * 0.2, -t * 0.12, -c * 0.3, -t * 0.35, -c / 2, 0);
+    const g = new THREE.ExtrudeGeometry(s, { depth: span, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelOffset: -0.01, bevelSegments: 2, curveSegments: 10 });
+    g.translate(0, 0, -span / 2);
+    g.rotateY(-Math.PI / 2);
+    return smooth(g);
+  });
+}
+
+// A thin rod between two points (suspension, roll cage, halo legs).
+function rod(parent, a, b, r, mat) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const len = A.distanceTo(B);
+  const m = new THREE.Mesh(cached('rod' + r + ',' + len.toFixed(2), () => new THREE.CylinderGeometry(r, r, len, 10)), mat);
+  m.position.copy(A).add(B).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize());
+  parent.add(m);
+  return m;
+}
+
+function blobLight(parent, mat, x, y, z, sx, sy) {
+  const m = add(parent, cached('lamp', () => new THREE.SphereGeometry(1, 16, 10)), mat, x, y, z);
+  m.scale.set(sx, sy, 0.05);
+  return m;
+}
+
+// Rounded tyre (lathe), dished rim and hub; axle along x.
+function wheel(parent, r, w, x, y, z) {
+  const g = new THREE.Group();
+  const tyre = cached('tyre' + r + ',' + w, () => {
+    const rr = Math.min(w * 0.3, r * 0.3), pts = [];
+    pts.push(new THREE.Vector2(r * 0.66, -w / 2));
+    for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + (i / 6) * Math.PI / 2; pts.push(new THREE.Vector2(r - rr + Math.cos(a) * rr, -w / 2 + rr + Math.sin(a) * rr)); }
+    for (let i = 0; i <= 6; i++) { const a = (i / 6) * Math.PI / 2; pts.push(new THREE.Vector2(r - rr + Math.cos(a) * rr, w / 2 - rr + Math.sin(a) * rr)); }
+    pts.push(new THREE.Vector2(r * 0.66, w / 2));
+    return new THREE.LatheGeometry(pts, 36);
+  });
+  const t = add(g, tyre, MAT.tyre); t.rotation.z = Math.PI / 2;
+  const rim = add(g, cached('rim' + r + ',' + w, () => new THREE.CylinderGeometry(r * 0.67, r * 0.67, w * 0.86, 28)), MAT.rim); rim.rotation.z = Math.PI / 2;
+  const hub = add(g, cached('hub' + r + ',' + w, () => new THREE.CylinderGeometry(r * 0.22, r * 0.26, w * 0.92, 16)), MAT.hub); hub.rotation.z = Math.PI / 2;
+  for (let i = 0; i < 5; i++) {
+    const s = add(g, cached('spoke' + r + ',' + w, () => new THREE.BoxGeometry(w * 0.88, r * 0.1, r * 0.5)), MAT.hub);
+    s.rotation.x = (i / 5) * Math.PI * 2; s.translateZ(r * 0.38);
+  }
+  g.position.set(x, y, z);
+  g.rotation.order = 'YXZ';
+  g.userData.r = r;
+  parent.add(g);
+  return g;
+}
+
+// Each design builds its body and says where liveries and wheels go.
+const F1_TUB = [[-1.35, 0.16], [-1.35, 0.42], [-0.35, 0.5], [0.1, 0.64], [0.62, 0.7], [0.95, 1.06], [1.35, 1.04], [2.2, 0.55], [2.38, 0.3], [2.38, 0.16]];
+const MUSCLE = [[-2.1, 0.28], [-2.15, 0.7], [-1.1, 0.84], [-0.5, 0.9], [1.55, 0.92], [2.1, 0.86], [2.12, 0.28]];
+const BUGGY = [[-1.75, 0.5], [-1.85, 0.8], [-0.7, 0.95], [1.2, 0.98], [1.65, 0.72], [1.55, 0.5]];
+const PICKUP = [[-2.25, 0.42], [-2.3, 1.02], [-1.3, 1.12], [2.15, 1.12], [2.2, 0.42]];
+const BUILD = {
+  racer(g, paint) {
+    add(g, profileGeo('f1tub', F1_TUB, 0.8, 0.14, 0.16), paint);
+    const nose = add(g, cached('f1nose', () => new THREE.LatheGeometry([[0.3, 0], [0.29, 0.3], [0.24, 0.8], [0.16, 1.15], [0.07, 1.32], [0, 1.35]].map(([a, b]) => new THREE.Vector2(a, b)), 28)), paint, 0, 0.36, -1.25);
+    nose.rotation.x = -Math.PI / 2; nose.scale.set(1.15, 1, 0.62);
+    for (const s of [-1, 1]) add(g, profileGeo('f1pod', [[-0.25, 0.16], [-0.25, 0.52], [0.3, 0.6], [1.55, 0.44], [1.85, 0.16]], 0.46, 0.14, 0.13), paint, s * 0.55, 0, 0);
+    add(g, profileGeo('f1floor', [[-0.9, 0.07], [-0.9, 0.14], [2.3, 0.14], [2.3, 0.07]], 1.5, 0.02, 0.02), MAT.carbon);
+    add(g, airfoilGeo(2.1, 0.5, 0.07), MAT.carbon, 0, 0.12, -2.55);
+    add(g, airfoilGeo(2.0, 0.3, 0.05), paint, 0, 0.22, -2.42).rotation.x = 0.18;
+    for (const s of [-1, 1]) add(g, profileGeo('f1fep', [[-0.32, 0.05], [-0.32, 0.4], [0.22, 0.4], [0.3, 0.05]], 0.04, 0.06, 0.015), MAT.carbon, s * 1.06, 0, -2.5);
+    add(g, airfoilGeo(1.55, 0.48, 0.08), paint, 0, 1.0, 2.25);
+    add(g, airfoilGeo(1.55, 0.26, 0.05), MAT.carbon, 0, 1.14, 2.43).rotation.x = -0.25;
+    for (const s of [-1, 1]) add(g, profileGeo('f1rep', [[-0.36, 0.45], [-0.36, 1.25], [0.36, 1.25], [0.42, 0.45]], 0.04, 0.06, 0.015), MAT.carbon, s * 0.79, 0, 2.32);
+    rod(g, [0, 0.6, 2.2], [0, 0.98, 2.25], 0.035, MAT.carbon);
+    const halo = add(g, cached('halo', () => new THREE.TorusGeometry(0.3, 0.035, 10, 28, Math.PI)), MAT.carbon, 0, 0.9, 0.45);
+    halo.rotation.x = -Math.PI / 2;
+    rod(g, [0, 0.9, 0.15], [0, 0.64, -0.05], 0.035, MAT.carbon);
+    for (const s of [-1, 1]) rod(g, [s * 0.3, 0.9, 0.45], [s * 0.33, 0.68, 0.62], 0.035, MAT.carbon);
+    add(g, cached('helmet', () => new THREE.SphereGeometry(0.17, 24, 16)), MAT.helmet, 0, 0.8, 0.4);
+    const visor = add(g, cached('visor', () => new THREE.SphereGeometry(0.172, 24, 16, -Math.PI * 0.8, Math.PI * 0.6, Math.PI * 0.35, Math.PI * 0.22)), MAT.glass, 0, 0.8, 0.4);
+    visor.rotation.y = Math.PI / 2;
+    for (const s of [-1, 1]) {
+      rod(g, [s * 0.25, 0.42, -1.6], [s * 0.92, 0.36, -1.55], 0.025, MAT.carbon); rod(g, [s * 0.25, 0.55, -1.4], [s * 0.92, 0.44, -1.55], 0.025, MAT.carbon);
+      rod(g, [s * 0.35, 0.4, 1.7], [s * 0.88, 0.4, 1.75], 0.025, MAT.carbon); rod(g, [s * 0.35, 0.55, 1.6], [s * 0.88, 0.5, 1.75], 0.025, MAT.carbon);
+    }
+    blobLight(g, MAT.tail, 0, 0.42, 2.4, 0.08, 0.05);
+    return { w: 2.12, l: 5.2, stripe: { pts: F1_TUB, w: 0.8, r: 0.14, gap: 0.11 }, hood: { y: 0.205, z: -2.6, w: 0.9, l: 0.3, tilt: 0 }, side: { x: 0.785, y: 0.36, z: 0.75, s: 0.36 },
+      wheels: [[-0.92, -1.55, 0.36, 0.34], [0.92, -1.55, 0.36, 0.34], [-0.88, 1.75, 0.41, 0.48], [0.88, 1.75, 0.41, 0.48]] };
+  },
+  muscle(g, paint) {
+    add(g, profileGeo('muscle', MUSCLE, 2.0, 0.22, 0.2), paint);
+    add(g, profileGeo('mglass', [[-0.55, 0.86], [0.0, 1.38], [1.0, 1.4], [1.5, 0.9]], 1.66, 0.18, 0.14), MAT.glass);
+    add(g, profileGeo('mroof', [[0.02, 1.33], [0.1, 1.44], [0.98, 1.46], [1.06, 1.36]], 1.5, 0.05, 0.06), paint);
+    for (const z of [-2.13, 2.11]) add(g, profileGeo('mbump', [[-0.08, 0], [-0.08, 0.15], [0.08, 0.15], [0.08, 0]], 2.04, 0.06, 0.06), MAT.hub, 0, 0.32, z);
+    for (const s of [-1, 1]) { blobLight(g, MAT.head, s * 0.68, 0.66, -2.14, 0.17, 0.1); blobLight(g, MAT.tail, s * 0.7, 0.72, 2.13, 0.24, 0.07); }
+    return { w: 2.0, l: 4.3, stripe: { pts: MUSCLE, w: 2.0, r: 0.22, gap: 0.24 }, hood: { y: 0.805, z: -1.45, w: 1.1, l: 0.8, tilt: 0.13 }, side: { x: 1.0, y: 0.56, z: 0.15, s: 0.55 },
+      wheels: [[-0.98, -1.3, 0.46, 0.36], [0.98, -1.3, 0.46, 0.36], [-0.98, 1.3, 0.46, 0.36], [0.98, 1.3, 0.46, 0.36]] };
+  },
+  buggy(g, paint) {
+    add(g, profileGeo('buggy', BUGGY, 1.5, 0.22, 0.2), paint);
+    add(g, profileGeo('bseat', [[-0.1, 0.9], [0.05, 1.42], [0.4, 1.46], [0.48, 0.9]], 0.62, 0.1, 0.1), MAT.dark, 0, 0, 0.1);
+    add(g, profileGeo('bengine', [[0.85, 0.95], [0.92, 1.25], [1.42, 1.2], [1.5, 0.95]], 0.9, 0.1, 0.1), MAT.carbon);
+    const cage = [[[-0.62, 0.95, -0.55], [-0.55, 1.85, 0]], [[0.62, 0.95, -0.55], [0.55, 1.85, 0]], [[-0.62, 0.98, 1.0], [-0.55, 1.9, 0.75]], [[0.62, 0.98, 1.0], [0.55, 1.9, 0.75]],
+      [[-0.55, 1.85, 0], [-0.55, 1.9, 0.75]], [[0.55, 1.85, 0], [0.55, 1.9, 0.75]], [[-0.55, 1.85, 0], [0.55, 1.85, 0]], [[-0.55, 1.9, 0.75], [0.55, 1.9, 0.75]]];
+    for (const [a, b] of cage) rod(g, a, b, 0.045, MAT.hub);
+    for (const s of [-1, 1]) {
+      rod(g, [s * 0.5, 0.7, -1.2], [s * 1.06, 0.58, -1.2], 0.04, MAT.dark); rod(g, [s * 0.5, 0.7, 1.2], [s * 1.06, 0.58, 1.2], 0.04, MAT.dark);
+      blobLight(g, MAT.head, s * 0.45, 0.82, -1.93, 0.12, 0.12);
+    }
+    return { w: 1.5, l: 3.7, stripe: { pts: BUGGY, w: 1.5, r: 0.22, gap: 0.2 }, hood: { y: 0.885, z: -1.25, w: 0.9, l: 0.8, tilt: 0.12 }, side: { x: 0.75, y: 0.73, z: 0.25, s: 0.4 },
+      wheels: [[-1.06, -1.2, 0.58, 0.46], [1.06, -1.2, 0.58, 0.46], [-1.06, 1.2, 0.58, 0.46], [1.06, 1.2, 0.58, 0.46]] };
+  },
+  truck(g, paint) {
+    add(g, profileGeo('pickup', PICKUP, 1.95, 0.24, 0.2), paint);
+    add(g, profileGeo('pcab', [[-1.32, 1.05], [-0.95, 1.86], [0.28, 1.88], [0.32, 1.05]], 1.9, 0.16, 0.16), paint);
+    add(g, profileGeo('pside', [[-0.98, 1.32], [-0.8, 1.74], [0.12, 1.76], [0.14, 1.32]], 1.93, 0.06, 0.03), MAT.glass);
+    add(g, profileGeo('pwind', [[-1.27, 1.22], [-1.0, 1.8], [-0.9, 1.8], [-1.15, 1.22]], 1.6, 0.04, 0.03), MAT.glass);
+    const bed = add(g, cached('bed', () => new THREE.PlaneGeometry(1.6, 1.6)), MAT.dark, 0, 1.125, 1.3); bed.rotation.x = -Math.PI / 2;
+    add(g, profileGeo('pbump', [[-0.09, 0], [-0.09, 0.17], [0.09, 0.17], [0.09, 0]], 2.0, 0.06, 0.06), MAT.hub, 0, 0.36, -2.3);
+    for (const s of [-1, 1]) { blobLight(g, MAT.head, s * 0.66, 0.86, -2.29, 0.2, 0.12); blobLight(g, MAT.tail, s * 0.78, 0.9, 2.2, 0.12, 0.18); }
+    return { w: 1.95, l: 4.5, stripe: { pts: PICKUP, w: 1.95, r: 0.24, gap: 0.24 }, hood: { y: 1.075, z: -1.8, w: 1.1, l: 0.7, tilt: 0.1 }, side: { x: 0.975, y: 0.75, z: 0.95, s: 0.5 },
+      wheels: [[-1.02, -1.4, 0.55, 0.42], [1.02, -1.4, 0.55, 0.42], [-1.02, 1.4, 0.55, 0.42], [1.02, 1.4, 0.55, 0.42]] };
+  },
+};
+
+function contrast(hex) {
+  const c = new THREE.Color(hex);
+  return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 0.6 ? '#1d1a28' : '#ffffff';
+}
+const paintMat = (color) => cached('paint' + color, () => new THREE.MeshPhysicalMaterial({ color, metalness: 0.3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, envMap, envMapIntensity: 0.55 }));
+const decalMat = (tex) => new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2 });
+
+function makeCar(design, color, decal, number) {
+  const g = new THREE.Group();
+  const spec = BUILD[design](g, paintMat(color));
+  g.userData.wheels = spec.wheels.map(([x, z, r, w]) => wheel(g, r, w, x, r, z));
+  const ink = contrast(color);
+  if (decal === 'stripes') {
+    const s = spec.stripe, m = paintMat(ink);
+    for (const side of [-1, 1]) {
+      const st = add(g, profileGeo(design + '-stripe', s.pts, 0.15, s.r, 0.02), m, side * s.gap, 0, 0);
+      st.scale.set(1, 1.012, 1.006);
+    }
+  } else if (decal === 'checker') {
+    const tex = cached('checker' + ink, () => canvasTex(128, 128, (c, W) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { c.fillStyle = (x + y) % 2 ? ink : 'rgba(0,0,0,0)'; c.fillRect(x * W / 8, y * W / 8, W / 8, W / 8); } }));
+    const h = spec.hood;
+    const p = add(g, new THREE.PlaneGeometry(h.w, h.l), decalMat(tex), 0, h.y, h.z);
+    p.rotation.x = -Math.PI / 2 + h.tilt;
+  } else if (decal === 'number') {
+    const tex = canvasTex(128, 128, (c, W) => {
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(W / 2, W / 2, W / 2 - 4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#1d1a28'; c.font = '72px "Russo One", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(String(number), W / 2, W / 2 + 4);
+    });
+    const sd = spec.side;
+    for (const s of [-1, 1]) {
+      const p = add(g, new THREE.PlaneGeometry(sd.s, sd.s), decalMat(tex), s * (sd.x + 0.004), sd.y, sd.z);
+      p.rotation.y = s * Math.PI / 2;
+    }
+  }
+  const flames = [];
+  for (const x of [-0.35, 0.35]) {
+    const f = add(g, cached('flame', () => new THREE.ConeGeometry(0.18, 1.1, 12)), MAT.flame, x, 0.45, spec.l / 2 + 0.55);
+    f.rotation.x = Math.PI / 2; f.visible = false; flames.push(f);
+  }
+  g.userData.flames = flames;
+  g.userData.main = spec;
+  return shade(g);
+}
+
+// ---------- Player car ----------
+const player = new THREE.Group();
+scene.add(player);
+let car = null;
+function rebuildCar() {
+  if (car) player.remove(car);
+  car = makeCar(cfg.design, cfg.color, cfg.decal, cfg.number);
+  player.add(car);
+}
+rebuildCar();
+const turntable = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.0, 0.12, 64), std(0x2b2650, { roughness: 0.35, metalness: 0.6 }));
+const ttRing = new THREE.Mesh(new THREE.TorusGeometry(3.9, 0.06, 8, 96), new THREE.MeshBasicMaterial({ color: 0x35e0ff }));
+ttRing.rotation.x = Math.PI / 2; ttRing.position.y = 0.06; turntable.add(ttRing);
+turntable.position.y = -0.04;
+turntable.receiveShadow = true;
+scene.add(turntable);
+
+// ---------- Swinging axes and hammers ----------
+// Giant pendulums hang from gantries and sweep across the whole track width.
+const PIVOT_H = 15, ARM = 14.2, SWING = Math.asin((HALF + 0.4) / ARM);
+const hazardMat = std(0xff3b3b, { emissive: 0x7a0a16, emissiveIntensity: 0.7, roughness: 0.35, metalness: 0.4 });
+const bladeMat = std(0xe4e8f2, { roughness: 0.12, metalness: 1 }); bladeMat.envMap = envMap;
+const neonMat = new THREE.MeshBasicMaterial({ color: 0xff4fd8 });
+const axeGeo = (() => {
+  const s = new THREE.Shape();
+  s.moveTo(-1.7, 0.25); s.quadraticCurveTo(0, -2.3, 1.7, 0.25); s.lineTo(1.25, 0.55); s.quadraticCurveTo(0, -0.7, -1.25, 0.55); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.06, bevelSegments: 2, curveSegments: 16 });
+  g.translate(0, 0, -0.06); return g;
+})();
+const hazards = [];
+function clearOfBridges(s) {
+  const p = frameAt(s, mkFrame()).P;
+  for (let i = 0; i < TRK.n; i++) {
+    if (Math.abs(sDiff(i * TRK.ds, s)) < 120) continue;
+    const q = TRK.P[i];
+    if (Math.hypot(q.x - p.x, q.z - p.z) < 26 && Math.abs(q.y - p.y) < 22) return false;
+  }
+  return true;
+}
+function makeHazard(s, kind) {
+  const F = frameAt(s, mkFrame()), g = new THREE.Group();
+  g.position.copy(F.P); alignTo(g, F);
+  const top = PIVOT_H + 0.9;
+  for (const sd of [-1, 1]) {
+    box(g, 0.6, top + 0.9, 0.6, MAT.carbon, sd * (HALF + 1.3), (top - 0.9) / 2, 0);
+    box(g, 0.9, 0.5, 0.6, MAT.carbon, sd * (HALF + 0.85), -0.4, 0);
+  }
+  box(g, TRACK_W + 3.2, 0.7, 0.9, MAT.carbon, 0, top, 0);
+  box(g, TRACK_W + 3.2, 0.16, 0.92, neonMat, 0, top - 0.42, 0);
+  const pivot = new THREE.Group(); pivot.position.y = PIVOT_H; g.add(pivot);
+  rod(pivot, [0, 0, 0], [0, -ARM, 0], 0.13, MAT.hub);
+  add(pivot, cached('hub-ball', () => new THREE.SphereGeometry(0.45, 16, 12)), MAT.hub, 0, 0, 0);
+  let hw, hl, hb;
+  if (kind === 'hammer') {
+    const head = add(pivot, cached('hammer', () => new THREE.CylinderGeometry(0.95, 0.95, 3.0, 28)), hazardMat, 0, -ARM, 0); head.rotation.z = Math.PI / 2;
+    for (const sd of [-1, 1]) { const c = add(pivot, cached('hammer-cap', () => new THREE.CylinderGeometry(1.02, 1.02, 0.22, 28)), MAT.hub, sd * 1.3, -ARM, 0); c.rotation.z = Math.PI / 2; }
+    hw = 1.5; hl = 0.95; hb = 0.95;
+  } else {
+    add(pivot, axeGeo, bladeMat, 0, -ARM, 0);
+    hw = 1.6; hl = 0.3; hb = 1.05;
+  }
+  shade(g); scene.add(g);
+  hazards.push({ s, kind, pivot, hw, hl, hb, w: 1.9 + Math.random() * 0.6, ph: Math.random() * 6.28, cool: 0, x: 0, y: 0 });
+}
+{
+  let s = 260;
+  while (s < TRK.L - 200) {
+    if (clearOfBridges(s)) { makeHazard(s, Math.random() < 0.5 ? 'axe' : 'hammer'); s += 380 + Math.random() * 140; }
+    else s += 30;
+  }
+}
+function swingHazards(t, dt) {
+  for (const h of hazards) {
+    const a = SWING * Math.sin(t * h.w + h.ph);
+    h.pivot.rotation.z = a;
+    h.x = ARM * Math.sin(a); h.y = PIVOT_H - ARM * Math.cos(a);
+    h.cool = Math.max(0, h.cool - dt);
+  }
+}
+
+// ---------- Pickups ----------
+const padTex = canvasTex(128, 192, (g, w, h) => {
+  g.fillStyle = 'rgba(22,200,216,0.25)'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#7ff6ff';
+  for (let i = 0; i < 3; i++) { const y = 20 + i * 55; g.beginPath(); g.moveTo(w / 2, y); g.lineTo(w - 14, y + 40); g.lineTo(w - 38, y + 40); g.lineTo(w / 2, y + 16); g.lineTo(38, y + 40); g.lineTo(14, y + 40); g.fill(); }
+});
+const heartShape = new THREE.Shape();
+heartShape.moveTo(0, -0.5); heartShape.bezierCurveTo(-0.7, 0, -0.55, 0.55, 0, 0.3); heartShape.bezierCurveTo(0.55, 0.55, 0.7, 0, 0, -0.5);
+const heartGeo = new THREE.ExtrudeGeometry(heartShape, { depth: 0.2, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 });
+const things = []; // pickups: { mesh, spin, type, s, x, w, l, back }
+function addPickup(type, s, x) {
+  const F = frameAt(s, mkFrame()), holder = new THREE.Group();
+  holder.position.copy(F.P).addScaledVector(F.S, x); alignTo(holder, F);
+  let spin = null, w = 2.0, l = 2.0;
+  if (type === 'nitro') {
+    spin = new THREE.Group(); spin.position.y = 1.1;
+    const c = add(spin, cached('nitro', () => new THREE.CylinderGeometry(0.38, 0.38, 1.0, 16)), MAT.nitro); c.rotation.z = 0.5;
+    const cap = add(spin, cached('nitro-cap', () => new THREE.CylinderGeometry(0.2, 0.2, 0.25, 12)), MAT.hub, -0.27, 0.45, 0); cap.rotation.z = 0.5;
+    holder.add(spin); shade(spin);
+  } else if (type === 'pad') {
+    const m = add(holder, cached('pad', () => new THREE.PlaneGeometry(2.6, 4)), new THREE.MeshBasicMaterial({ map: padTex, transparent: true, depthWrite: false }), 0, 0.05, 0);
+    m.rotation.x = -Math.PI / 2; w = 2.6; l = 4;
+  } else {
+    spin = new THREE.Group(); spin.position.y = 1.1; add(spin, heartGeo, MAT.heart, 0, 0, -0.1); holder.add(spin);
+  }
+  scene.add(holder);
+  things.push({ mesh: holder, spin, type, s, x, w, l, back: 0 });
+}
+for (let s = 140; s < TRK.L - 40; s += 85 + Math.random() * 40) {
+  if (hazards.some((h) => Math.abs(sDiff(h.s, s)) < 40)) continue;
+  const r = Math.random();
+  addPickup(r < 0.45 ? 'nitro' : r < 0.88 ? 'pad' : 'heart', s, (Math.random() - 0.5) * 9);
+}
+
+// ---------- Game state ----------
+let state = 'garage'; // garage | count | play | paused | crash | over
+let MODE = MODES[cfg.mode];
+const V200 = 200 / 3.6, LAUNCH = 19.5; // 0 to 200 km/h in about three seconds
+const GRIP = 0.5; // share of each bend the car follows on its own, hands off
+const ASSIST = 0.4; // share of the rest the game steers while the player steers
+let speed = 0, distance = 0, score = 0, elapsed = 0, lives = 3, timeLeft = 0, lap = 1;
+let sCar = 0, carX = 0, nitro = 0, boostT = 0, invuln = 0, shake = 0, countT = 0, crashT = 0, flashT = 0, spin = 0;
+let orbit = 0, tw = 0, camX = 0;
+// Free steering: yaw is the heading off the track direction; drifting charges a turbo.
+let yaw = 0, assistOn = 0, steerIn = 0, driftDir = 0, driftSide = 0, driftAmt = 0, charge = 0, tier = 0, hopT = 0, turboT = 0, wallT = 0;
+const offroad = false;
+const held = { left: false, right: false, brake: false, drift: false, gas: false };
+let dragSteer = null;
+function releaseAll() { for (const k in held) held[k] = false; dragSteer = null; }
+function resetDrive() { sCar = 0; carX = 0; camX = 0; yaw = 0; assistOn = 0; spin = 0; steerIn = 0; driftDir = 0; driftSide = 0; driftAmt = 0; charge = 0; tier = 0; hopT = 0; turboT = 0; wallT = 0; releaseAll(); clearSparks(); }
+
+const GARAGE = TRK.P[0].clone().addScaledVector(TRK.S[0], -30).add(new THREE.Vector3(0, 6, 0));
+function placeGarage() {
+  player.position.copy(GARAGE); player.quaternion.identity();
+  turntable.position.copy(GARAGE).y -= 0.04;
+}
+
+// Sparks under the rear wheels while drifting, debris when something is smashed.
+const sparkGeo = new THREE.IcosahedronGeometry(1, 0);
+const sparkMats = [0xfff3d6, 0x49c6ff, 0xffa21f, 0xff4fd8].map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false }));
+const sparks = [];
+function emit(mat, pos, v, life, size) {
+  let p = sparks.find((q) => q.life <= 0);
+  if (!p) { if (sparks.length > 220) return; p = { mesh: new THREE.Mesh(sparkGeo, mat), v: new THREE.Vector3() }; scene.add(p.mesh); sparks.push(p); }
+  p.mesh.material = mat; p.mesh.visible = true; p.mesh.position.copy(pos);
+  p.v.copy(v); p.life = p.max = life; p.size = size;
+}
+function clearSparks() { for (const p of sparks) { p.life = 0; p.mesh.visible = false; } }
+const tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3(), carVel = new THREE.Vector3(), prevPos = new THREE.Vector3();
+const F = mkFrame(), C1 = mkFrame(), C2 = mkFrame();
+const yawQ = new THREE.Quaternion(), UPY = new THREE.Vector3(0, 1, 0);
+
+function startDrift(dir) { driftDir = driftSide = dir; charge = 0; tier = 0; hopT = 0.28; audio.skid(); }
+function endDrift(award) {
+  if (award && tier > 0) {
+    turboT = Math.max(turboT, [0, 0.7, 1.2, 1.8][tier]);
+    score += tier * 15;
+    popText(['', 'MINI-TURBO!', 'SUPER TURBO!', 'ULTRA TURBO!'][tier]);
+    audio.whoosh();
+  }
+  driftDir = 0; charge = 0; tier = 0;
+}
+
+function clearThings() { for (const t of things) { t.mesh.visible = true; t.back = 0; } for (const h of hazards) h.cool = 0; }
+
+function newRace() {
+  MODE = MODES[cfg.mode];
+  clearThings();
+  speed = 0; distance = 0; score = 0; elapsed = 0; lives = MODE.lives; timeLeft = MODE.time || 0; lap = 1;
+  resetDrive(); nitro = 34; boostT = 0; invuln = 0; shake = 0; countT = 2.4;
+  player.visible = true; car.visible = true;
+  turntable.visible = false;
+  showUI('count');
+  state = 'count';
+  audio.start();
+  updateHud(true);
+}
+
+function popText(text) {
+  const p = $('pop'); p.textContent = text; p.classList.add('on');
+  clearTimeout(popText.t); popText.t = setTimeout(() => p.classList.remove('on'), 700);
+}
+
+function burst(mats) {
+  for (let i = 0; i < 14; i++) {
+    tmpV.copy(player.position).addScaledVector(F.U, 1);
+    tmpW.copy(carVel).multiplyScalar(0.6).add(new THREE.Vector3((Math.random() - 0.5) * 12, 3 + Math.random() * 8, (Math.random() - 0.5) * 12));
+    emit(mats[i % mats.length], tmpV, tmpW, 0.9, 0.16);
+  }
+}
+
+function useNitro() {
+  if (state !== 'play' || nitro < 33) return;
+  nitro -= 33; boostT = Math.max(boostT, 2.6);
+  audio.whoosh(); popText('NITRO!');
+}
+
+function hitHazard(h) {
+  if (h.cool > 0) return;
+  h.cool = 1;
+  if (boostT > 0 || MODE.zen) {
+    score += MODE.zen ? 20 : 50; audio.smash(); popText('SMASH +' + (MODE.zen ? 20 : 50)); burst([sparkMats[2], sparkMats[0]]);
+    return;
+  }
+  if (invuln > 0) return;
+  audio.crash(); endDrift(false); burst([sparkMats[0], sparkMats[3], MAT.dark]);
+  shake = reduced ? 0 : 0.7; flashT = 0.35;
+  speed *= 0.35; invuln = 1.6;
+  carX += (carX >= h.x ? 1 : -1) * 1.5;
+  if (MODE.time) { timeLeft -= 3; popText('−3 s'); return; }
+  lives -= 1;
+  if (lives <= 0) { state = 'crash'; crashT = 1.1; }
+}
+
+function grab(t) {
+  t.mesh.visible = false; t.back = 12;
+  if (t.type === 'nitro') { nitro = Math.min(99, nitro + 33); score += 25; if (MODE.time) timeLeft += 2; popText(MODE.time ? '+NITRO +2 s' : '+NITRO'); audio.blip(880); }
+  else if (t.type === 'pad') { boostT = Math.max(boostT, 1.6); score += 10; if (MODE.time) timeLeft += 1; audio.whoosh(); popText('BOOST!'); }
+  else if (t.type === 'heart') { if (!Number.isFinite(MODE.lives) || lives >= MODE.lives) { score += 30; popText('+30'); } else { lives += 1; popText('+1 LIFE'); } audio.blip(660); }
+}
+
+function endRace(reason) {
+  state = 'over';
+  const final = Math.floor(score);
+  const prev = best[cfg.mode] || 0;
+  const isBest = final > prev;
+  if (isBest) { best[cfg.mode] = final; store.set('best', best); }
+  $('overTitle').textContent = reason === 'time' ? 'Time\'s up!' : 'Wrecked!';
+  $('overScore').textContent = final.toLocaleString();
+  $('overDetail').textContent = Math.floor(distance).toLocaleString() + ' m in ' + Math.floor(elapsed) + ' s · Lap ' + lap + ' · ' + MODE.name;
+  $('newBest').hidden = !isBest;
+  $('overBest').textContent = isBest ? '' : 'Best: ' + prev.toLocaleString();
+  showUI('over');
+  audio.stop();
+  fillModes();
+  $('again').focus();
+}
+
+// ---------- Loop ----------
+const clock = new THREE.Clock();
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  step(dt);
+  renderer.render(scene, camera);
+}
+
+function step(dt) {
+  if (state === 'paused') return;
+  if (state === 'count') {
+    countT -= dt;
+    const n = Math.ceil(countT / 0.8);
+    $('count').textContent = n > 0 ? String(n) : 'GO!';
+    if (countT <= 0) { state = 'play'; $('count').hidden = true; }
+  }
+  if (state === 'play') {
+    elapsed += dt;
+    boostT = Math.max(0, boostT - dt); turboT = Math.max(0, turboT - dt); invuln = Math.max(0, invuln - dt);
+    // Only the gas drives you: a hard launch to 200 km/h, then a pull up to the mode's top speed.
+    // Off the gas the car coasts to a stop; the brake stops it fast. Boosts push even off the gas.
+    const top = Math.min(MODE.max, MODE.base + elapsed * MODE.accel);
+    const cap = top * (boostT > 0 ? 1.32 : turboT > 0 ? 1.16 : 1);
+    const driving = (held.gas || boostT > 0 || turboT > 0) && !held.brake;
+    if (driving && speed < cap) speed = Math.min(cap, speed + (speed < V200 ? LAUNCH : 3 + (cap - speed) * 1.4) * dt);
+    else if (driving) speed += (cap - speed) * (1 - Math.exp(-dt * 1.6));
+    else speed = Math.max(0, speed - (held.brake ? 32 : 5 + speed * 0.07) * dt);
+    distance += speed * dt;
+    score += speed * dt * 0.25 * (MODE.mult || 1);
+    if (MODE.time) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; updateHud(); endRace('time'); return; } }
+  } else if (state === 'crash') {
+    speed *= Math.exp(-dt * 3); crashT -= dt; boostT = 0; spin += dt * 7;
+    if (crashT <= 0) endRace('crash');
+  } else if (state === 'garage' || state === 'over') {
+    speed *= Math.exp(-dt * 4);
+  }
+  tw += dt;
+  swingHazards(tw, dt);
+  const main = car.userData.main;
+  const racing = state !== 'garage';
+  const playing = state === 'play';
+
+  // Steer freely with momentum; hold drift while turning to charge a turbo
+  const want = playing ? (dragSteer !== null ? dragSteer : (held.right ? 1 : 0) - (held.left ? 1 : 0)) : 0;
+  // Steering builds up gently when pressed and lets go quickly, so taps make small corrections
+  const easing = Math.abs(want) > Math.abs(steerIn) && Math.sign(want) === Math.sign(steerIn || want) ? 4 : 9;
+  steerIn += (want - steerIn) * (1 - Math.exp(-dt * easing));
+  const steerShape = Math.sign(steerIn) * Math.pow(Math.abs(steerIn), 1.6);
+  // How fast the car can turn: nothing when stopped, enough at top speed for the tightest curve
+  const turnRate = Math.min(1, speed / 15) * Math.max(0.95, 1.25 - speed * 0.004);
+  if (playing && held.drift && !driftDir && Math.abs(want) > 0.3 && speed > 16 && hopT <= 0) startDrift(Math.sign(want));
+  if (driftDir && (!held.drift || !playing)) endDrift(playing);
+  let rate = steerShape * turnRate;
+  if (driftDir) {
+    rate = (driftDir * 0.45 + steerShape * 0.85) * turnRate;
+    charge += dt * (0.7 + 0.6 * Math.max(0, steerIn * driftDir) + 0.3 * Math.abs(steerIn));
+    const nt = charge > 2.6 ? 3 : charge > 1.6 ? 2 : charge > 0.75 ? 1 : 0;
+    if (nt > tier) { tier = nt; audio.blip(330 + nt * 200); }
+  }
+  yaw += rate * dt;
+  driftAmt += ((driftDir ? 1 : 0) - driftAmt) * (1 - Math.exp(-dt * 9));
+  hopT = Math.max(0, hopT - dt);
+  const slide = driftSide * driftAmt;
+
+  if (racing) {
+    frameAt(sCar, F);
+    // The car keeps its own heading; when the track bends, you have to steer with it.
+    // Tyre grip carries the car round half of each bend by itself; the other half pushes it wide.
+    // Steering assist: while you steer (and for a moment after), the game takes 40% of what's left
+    // and of the turn back to straight ahead. Hands off, the car still runs wide into the wall.
+    assistOn = Math.abs(want) > 0.05 ? 1 : Math.max(0, assistOn - dt / 1.2);
+    if (playing && assistOn > 0) yaw += ASSIST * assistOn * (-F.curv * speed * Math.cos(yaw) * (1 - GRIP) - yaw * 1.2) * dt;
+    const ds = Math.cos(yaw) * speed * dt;
+    yaw = Math.max(-1.3, Math.min(1.3, yaw + F.curv * ds * (1 - GRIP)));
+    carX += Math.sin(yaw) * speed * dt;
+    const before = sCar;
+    sCar = wrapS(sCar + ds);
+    if (playing && sCar < before - TRK.L / 2) { lap += 1; popText('LAP ' + lap); audio.blip(990); }
+    const limit = HALF - 0.2 - main.w / 2;
+    if (Math.abs(carX) > limit) {
+      carX = Math.sign(carX) * limit;
+      if (Math.sign(yaw) === Math.sign(carX)) yaw = -Math.sign(carX) * 0.04;
+      if (playing && wallT <= 0) { speed *= 0.88; wallT = 0.5; audio.bump(); shake = reduced ? 0 : 0.25; }
+    }
+    wallT = Math.max(0, wallT - dt);
+    frameAt(sCar, F);
+    prevPos.copy(player.position);
+    player.position.copy(F.P).addScaledVector(F.S, carX);
+    carVel.subVectors(player.position, prevPos).divideScalar(Math.max(dt, 1e-3));
+    if (carVel.length() > 200) carVel.set(0, 0, 0);
+    alignTo(player, F);
+    player.quaternion.multiply(yawQ.setFromAxisAngle(UPY, -(yaw + slide * 0.42) + spin));
+  } else {
+    F.U.set(0, 1, 0); carVel.set(0, 0, 0);
+  }
+  sunLight.position.copy(player.position).addScaledVector(SUN_DIR, 60);
+  sunLight.target.position.copy(player.position);
+
+  if (state !== 'crash') {
+    car.rotation.z = steerIn * 0.045 * Math.min(1, speed / 30) + slide * 0.05;
+    const hop = hopT > 0 ? Math.sin(Math.PI * (1 - hopT / 0.28)) * 0.32 : 0;
+    car.position.y = hop + (playing ? Math.sin(elapsed * 30) * 0.012 * Math.min(1, speed / 40) : 0);
+  }
+  for (const w of car.userData.wheels) {
+    w.rotation.x -= speed * dt / w.userData.r;
+    if (w.position.z < 0) w.rotation.y = -steerIn * 0.3 + slide * 0.35;
+  }
+  const boosting = (boostT > 0 || turboT > 0) && playing;
+  for (const f of car.userData.flames) { f.visible = boosting; f.scale.set(1, 0.8 + Math.random() * 0.5, 1); }
+  car.visible = !(invuln > 0 && playing && Math.floor(invuln * 10) % 2 === 0);
+
+  // Hazards and pickups
+  if (playing) {
+    for (const h of hazards) {
+      if (Math.abs(sDiff(sCar, h.s)) < h.hl + main.l * 0.42 && Math.abs(carX - h.x) < h.hw + main.w * 0.42 && h.y - h.hb < 1.15) hitHazard(h);
+    }
+  }
+  for (const t of things) {
+    if (t.spin) t.spin.rotation.y += dt * 3;
+    if (t.back > 0) { t.back -= dt; if (t.back <= 0) t.mesh.visible = true; continue; }
+    if (playing && Math.abs(sDiff(sCar, t.s)) < (t.l + main.l * 0.85) / 2 && Math.abs(t.x - carX) < (t.w + main.w * 0.8) / 2) {
+      if (t.type === 'heart' && Number.isFinite(MODE.lives) && lives >= MODE.lives && !MODE.time) continue;
+      grab(t);
+    }
+  }
+
+  // Sparks from the rear wheels while drifting
+  if (playing && driftDir && hopT <= 0) {
+    for (const w of car.userData.wheels) {
+      if (w.position.z < 0) continue;
+      w.getWorldPosition(tmpV); tmpV.addScaledVector(F.U, 0.1 - w.userData.r);
+      for (let i = 0; i < 2; i++) {
+        tmpW.copy(carVel).multiplyScalar(0.55).addScaledVector(F.S, (Math.random() - 0.5) * 3 - driftSide * 2).addScaledVector(F.U, 1.5 + Math.random() * 2.5);
+        emit(sparkMats[tier], tmpV, tmpW, 0.28, tier ? 0.075 : 0.05);
+      }
+    }
+  }
+  for (const p of sparks) {
+    if (p.life <= 0) continue;
+    p.life -= dt;
+    if (p.life <= 0) { p.mesh.visible = false; continue; }
+    p.v.y -= 9 * dt;
+    p.mesh.position.addScaledVector(p.v, dt);
+    p.mesh.scale.setScalar(p.size * (0.4 + p.life / p.max));
+  }
+
+  // Camera: in the garage it circles the car; racing, it rides the track behind you
+  const kmh = speed * 3.6;
+  if (state === 'garage') {
+    orbit += dt * 0.35;
+    camera.up.set(0, 1, 0);
+    camera.position.set(GARAGE.x + Math.sin(orbit) * 7.5, GARAGE.y + 2.7, GARAGE.z + Math.cos(orbit) * 7.5);
+    camera.lookAt(GARAGE.x, GARAGE.y + 0.8, GARAGE.z);
+    camera.fov = 50;
+  } else {
+    const k = 1 - Math.exp(-dt * 6);
+    const camYaw = Math.max(-0.3, Math.min(0.3, yaw * 0.35)) + slide * 0.08;
+    camX += (carX * 0.85 - Math.sin(camYaw) * 3 - camX) * (1 - Math.exp(-dt * 4));
+    frameAt(sCar - 8.5 - speed * 0.02, C1); frameAt(sCar + 14, C2);
+    camera.position.copy(C1.P).addScaledVector(C1.S, camX).addScaledVector(C1.U, 3.4);
+    camera.up.lerp(F.U, k).normalize();
+    camera.lookAt(tmpV.copy(C2.P).addScaledVector(C2.S, carX * 0.9 + Math.sin(camYaw) * 6).addScaledVector(C2.U, 1.1));
+    camera.fov += ((boosting ? 84 : 66 + Math.min(14, speed / 7)) - camera.fov) * k;
+    // Shake: on a crash, and the whole screen trembles above 300 km/h
+    const fastShake = playing && kmh > 300 ? Math.min(0.45, 0.08 + (kmh - 300) / 220) * (reduced ? 0.3 : 1) : 0;
+    if (shake > 0) shake -= dt;
+    const amt = Math.max(0, shake) + fastShake;
+    if (amt > 0) { camera.position.addScaledVector(C1.S, (Math.random() - 0.5) * amt).addScaledVector(C1.U, (Math.random() - 0.5) * amt); camera.rotateZ((Math.random() - 0.5) * amt * 0.04); }
+  }
+  skyDome.position.copy(camera.position); stars.position.copy(camera.position);
+  sunGlow.position.copy(camera.position).addScaledVector(SUN_DIR, 2500);
+  camera.updateProjectionMatrix();
+  if (flashT > 0) { flashT -= dt; $('flash').style.opacity = String(Math.max(0, flashT) * 1.4); }
+  audio.engine(speed, boosting);
+  if (state === 'play' || state === 'crash') updateHud();
+}
+
+// ---------- HUD ----------
+const hudCache = {};
+function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
+function updateHud(force) {
+  if (force) for (const k in hudCache) delete hudCache[k];
+  setText('score', Math.floor(score).toLocaleString());
+  setText('dist', Math.floor(distance).toLocaleString() + ' m · Lap ' + lap);
+  setText('kmh', String(Math.round(speed * 3.6)));
+  setText('modeName', MODE.name);
+  const timed = !!MODE.time;
+  $('clock').hidden = !timed;
+  $('hearts').hidden = timed || !Number.isFinite(MODE.lives);
+  if (timed) { setText('clock', Math.ceil(timeLeft).toString()); $('clock').classList.toggle('low', timeLeft < 10); }
+  else if (Number.isFinite(MODE.lives)) setText('hearts', '♥'.repeat(Math.max(0, lives)) + '♡'.repeat(Math.max(0, MODE.lives - lives)));
+  for (let i = 0; i < 3; i++) {
+    const f = Math.max(0, Math.min(1, (nitro - i * 33) / 33));
+    const key = 'n' + i, v = Math.round(f * 100) + '%';
+    if (hudCache[key] !== v) { hudCache[key] = v; $(key).style.setProperty('--f', v); }
+  }
+}
+
+function showUI(which) {
+  $('garage').hidden = which !== 'garage';
+  $('hud').hidden = !['count', 'play', 'pause', 'over'].includes(which);
+  $('count').hidden = which !== 'count';
+  $('pause').hidden = which !== 'pause';
+  $('over').hidden = which !== 'over';
+  $('touch').hidden = !['count', 'play'].includes(which);
+  resize();
+}
+
+function toGarage() {
+  state = 'garage';
+  clearThings();
+  resetDrive(); placeGarage(); car.visible = true; car.rotation.set(0, 0, 0); car.position.y = 0; invuln = 0;
+  turntable.visible = true;
+  audio.stop();
+  showUI('garage');
+  fillModes();
+}
+
+function pause() { releaseAll(); if (state !== 'play' && state !== 'count') return; pause.prev = state; state = 'paused'; showUI('pause'); audio.stop(); $('resume').focus(); }
+function resume() { if (state !== 'paused') return; state = pause.prev || 'play'; showUI(state === 'count' ? 'count' : 'play'); audio.start(); clock.getDelta(); }
+
+// ---------- Garage UI ----------
+function pressed(container, attr, value) { for (const b of container.querySelectorAll('[data-' + attr + ']')) b.setAttribute('aria-pressed', String(b.dataset[attr] === value)); }
+function fillGarage() {
+  const paint = $('paint');
+  paint.innerHTML = COLORS.map(([n, c]) => `<button class="sw" data-color="${c}" style="background:${c}" aria-label="${n}" title="${n}"></button>`).join('') +
+    '<label class="pick" title="Any colour"><span class="sr" hidden>Any colour</span><input id="custom" type="color" aria-label="Pick any colour"></label>';
+  $('custom').value = cfg.color;
+  $('body').innerHTML = DESIGNS.map(([id, n]) => `<button class="opt" data-design="${id}">${n}</button>`).join('');
+  $('decal').innerHTML = DECALS.map(([id, n]) => `<button class="opt" data-decal="${id}">${n}</button>`).join('');
+  $('num').value = cfg.number;
+  syncGarage();
+  fillModes();
+}
+function syncGarage() {
+  pressed($('paint'), 'color', cfg.color);
+  pressed($('body'), 'design', cfg.design);
+  pressed($('decal'), 'decal', cfg.decal);
+  $('numrow').hidden = cfg.decal !== 'number';
+}
+function fillModes() {
+  $('modes').innerHTML = Object.entries(MODES).map(([id, m]) => `<button class="mode" data-mode="${id}" aria-pressed="${id === cfg.mode}"><b>${m.name}</b><small>${m.desc}</small><span class="best">${best[id] ? 'Best ' + best[id].toLocaleString() : 'No best yet'}</span></button>`).join('');
+}
+function change(patch) { Object.assign(cfg, patch); saveCfg(); rebuildCar(); syncGarage(); }
+$('paint').addEventListener('click', (e) => { const b = e.target.closest('[data-color]'); if (b) { change({ color: b.dataset.color }); $('custom').value = cfg.color; } });
+$('paint').addEventListener('input', (e) => { if (e.target.id === 'custom') change({ color: e.target.value }); });
+$('body').addEventListener('click', (e) => { const b = e.target.closest('[data-design]'); if (b) change({ design: b.dataset.design }); });
+$('decal').addEventListener('click', (e) => { const b = e.target.closest('[data-decal]'); if (b) change({ decal: b.dataset.decal }); });
+$('num').addEventListener('input', (e) => { const n = Math.max(0, Math.min(99, Math.round(Number(e.target.value) || 0))); change({ number: n }); });
+$('modes').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) { cfg.mode = b.dataset.mode; saveCfg(); pressed($('modes'), 'mode', cfg.mode); } });
+$('start').addEventListener('click', newRace);
+$('resume').addEventListener('click', resume);
+$('restart1').addEventListener('click', newRace);
+$('again').addEventListener('click', newRace);
+$('toGarage1').addEventListener('click', toGarage);
+$('toGarage2').addEventListener('click', toGarage);
+$('pauseBtn').addEventListener('click', pause);
+
+// ---------- Controls ----------
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ShiftLeft: 'drift', ShiftRight: 'drift', KeyX: 'drift' };
+// Test hook and simple tap steering: lean one way for a moment.
+function steer(dir, ms) { dragSteer = dir; clearTimeout(steer.t); steer.t = setTimeout(() => { dragSteer = null; }, ms || 300); }
+addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('input')) return;
+  const k = e.key;
+  if (state === 'garage') { if (k === 'Enter' && !(e.target.closest && e.target.closest('button'))) newRace(); return; }
+  if (state === 'over') { if (k === 'r' || k === 'R') newRace(); if (k === 'Escape') toGarage(); return; }
+  if (state === 'paused') { if (k === 'p' || k === 'P' || k === 'Escape') resume(); return; }
+  if (KEYS[e.code]) { e.preventDefault(); held[KEYS[e.code]] = true; }
+  else if (k === ' ' || e.code === 'KeyE') { e.preventDefault(); if (!e.repeat) useNitro(); }
+  else if (k === 'p' || k === 'P' || k === 'Escape') pause();
+});
+addEventListener('keyup', (e) => { if (KEYS[e.code]) held[KEYS[e.code]] = false; });
+function hold(id, name) {
+  const b = $(id);
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (err) {} held[name] = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { held[name] = false; });
+}
+hold('tLeft', 'left'); hold('tRight', 'right'); hold('tDrift', 'drift'); hold('tGas', 'gas');
+$('tBoost').addEventListener('pointerdown', (e) => { e.preventDefault(); useNitro(); });
+// Drag across the screen to steer; flick up for nitro.
+let drag = null;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (state !== 'play' && state !== 'count') return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+  try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) {}
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x;
+  dragSteer = Math.abs(dx) < 10 ? 0 : Math.max(-1, Math.min(1, dx / 140));
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (dy < -50 && Math.abs(dy) > Math.abs(dx) && performance.now() - drag.t < 400) useNitro();
+  drag = null; dragSteer = null;
+}
+renderer.domElement.addEventListener('pointerup', endDrag);
+renderer.domElement.addEventListener('pointercancel', endDrag);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+addEventListener('blur', pause);
+for (const id of ['mute1', 'mute2']) $(id).addEventListener('click', () => { cfg.muted = !cfg.muted; saveCfg(); audio.sync(); });
+
+// ---------- Sound ----------
+const audio = (() => {
+  let ctx = null, master, eng, eng2, engGain, filt, on = false;
+  function init() {
+    if (ctx) return;
+    try {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createGain(); master.connect(ctx.destination);
+      filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 700;
+      engGain = ctx.createGain(); engGain.gain.value = 0;
+      eng = ctx.createOscillator(); eng.type = 'sawtooth'; eng2 = ctx.createOscillator(); eng2.type = 'square'; eng2.detune.value = -1200;
+      eng.connect(filt); eng2.connect(filt); filt.connect(engGain); engGain.connect(master);
+      eng.start(); eng2.start();
+    } catch (e) { ctx = null; }
+  }
+  function sync() {
+    for (const id of ['mute1', 'mute2']) { $(id).textContent = cfg.muted ? '🔇' : '🔊'; $(id).setAttribute('aria-label', cfg.muted ? 'Sound off' : 'Sound on'); }
+    if (master) master.gain.value = cfg.muted ? 0 : 0.5;
+  }
+  function noise(dur, from, to, vol) {
+    if (!ctx || cfg.muted) return;
+    const n = ctx.createBufferSource(); const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    n.buffer = b; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; const t = ctx.currentTime;
+    f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain(); g.gain.value = vol; n.connect(f).connect(g).connect(master); n.start();
+  }
+  return {
+    sync,
+    start() { init(); if (!ctx) return; ctx.resume().catch(() => {}); on = true; sync(); },
+    stop() { on = false; if (engGain) engGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05); },
+    engine(speed, boosting) {
+      if (!ctx || !on) return;
+      const t = ctx.currentTime;
+      eng.frequency.setTargetAtTime(45 + speed * 2.4 + (boosting ? 40 : 0), t, 0.08);
+      eng2.frequency.setTargetAtTime(45 + speed * 2.4, t, 0.08);
+      filt.frequency.setTargetAtTime(500 + speed * 18 + (boosting ? 900 : 0), t, 0.1);
+      engGain.gain.setTargetAtTime(speed > 1 ? 0.05 : 0, t, 0.1);
+    },
+    blip(freq) {
+      if (!ctx || cfg.muted) return;
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+      o.type = 'triangle'; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 2, t + 0.12);
+      g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      o.connect(g).connect(master); o.start(); o.stop(t + 0.22);
+    },
+    whoosh() { noise(0.7, 300, 3000, 0.6); },
+    smash() { noise(0.35, 1500, 200, 0.7); },
+    crash() { noise(0.8, 900, 80, 1.1); },
+    bump() { noise(0.25, 500, 120, 0.7); },
+    skid() { noise(0.35, 2600, 1400, 0.3); },
+  };
+})();
+
+// ---------- Size ----------
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  if (state === 'garage' && !$('garage').hidden) {
+    if (w > 800) camera.setViewOffset(w, h, -Math.min(230, w * 0.2), 0, w, h);
+    else camera.setViewOffset(w, h, 0, h * 0.24, w, h);
+  } else {
+    camera.clearViewOffset();
+  }
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+fillGarage();
+audio.sync();
+toGarage();
+camera.position.set(0, 2.7, 7.5);
+frame();
+if (document.fonts) document.fonts.ready.then(() => { if (cfg.decal === 'number') rebuildCar(); });
+window.__dune = { get state() { return state; }, get score() { return score; }, get lives() { return lives; }, get speed() { return speed; }, get things() { return things.length; }, get carX() { return carX; }, get s() { return sCar; }, get lap() { return lap; }, get kmh() { return speed * 3.6; }, get curv() { return frameAt(sCar, mkFrame()).curv; }, get hazards() { return hazards.length; }, get trackLength() { return TRK.L; }, warp(v) { sCar = wrapS(v); }, get hazardS() { return hazards.map((h) => Math.round(h.s)); }, get yaw() { return yaw; }, get assist() { return assistOn; }, get tier() { return tier; }, get drifting() { return driftDir !== 0; }, get offroad() { return offroad; }, steer, useNitro };
+}
+}
+</script>
+</body>
+</html>
