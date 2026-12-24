@@ -398,6 +398,7 @@ function makeDragon(type, el) {
   for (let i = 0; i < (T.serpent ? 18 : 14); i++) { const s = part(CONE, D.mats.acc, 0, 0, 0, 0.025, T.horns ? 0.16 : 0.11, 0.05, body, true); s.rotation.order = 'YXZ'; D.spikes.push({ m: s, u: T.serpent ? 0.2 + i * 0.045 : 0.28 + i * 0.048 }); }
   D.tailTip = part(geo('tailFin', () => new THREE.OctahedronGeometry(1, 0)), D.mats.acc, 0, 0, 0, 0.13, 0.025, 0.24, body, true);
   D.headMount = new THREE.Group(); body.add(D.headMount);
+  D.seat = new THREE.Object3D(); body.add(D.seat);
   D.head = buildHead(D, D.headMount, E, T, el, T.serpent); D.head.scale.setScalar(T.serpent ? 1.55 : 1.35 * thick);
   if (T.serpent) {
     for (const u of [0.72, 0.4]) for (const sd of [-1, 1]) { const L = buildLeg(D, body, 0, 0, 0, sd, true, 0.7); L.u = u; }
@@ -414,7 +415,7 @@ const _curve = new THREE.CatmullRomCurve3([new THREE.Vector3(), new THREE.Vector
 function spine(D, o) {
   const t = o.t, gait = Math.min(1, o.speed || 0), cps = [];
   if (D.lung) {
-    const w = gait > 0.2 || o.fly ? 0.38 : 0.14;
+    const w = (gait > 0.2 || o.fly ? 0.38 : 0.14) * (o.ridden ? 0.45 : 1);
     for (let i = 0; i < 11; i++) { const k = 1 - i / 10, z = -3.2 + i * 0.47, lift = Math.max(0, (i - 6) / 4); cps.push(new THREE.Vector3(Math.sin(i * 0.95 - t * (gait > 0.2 ? 4 : 1.4)) * w * (0.3 + k * 0.7), 0.55 + lift * 0.7 + Math.sin(i * 0.8 - t * 1.2) * 0.12 + (o.fly ? Math.sin(i * 0.6 - t * 3) * 0.2 : 0), z)); }
   } else {
     const sw = (k) => Math.sin(t * 2.4 - k * 1.3) * (0.08 + gait * 0.08) * k * k, bob = Math.abs(Math.sin(t * 7)) * 0.04 * gait + (o.fly ? Math.sin(t * 3) * 0.06 : 0), wyv = TYPES[D.type].legs === 2 && !o.fly ? 0.12 : 0;
@@ -433,6 +434,7 @@ function animDragon(D, o, dt) {
   // spikes, tail blade and head follow the spine
   for (const s of D.spikes) { const p = at(s.u), q = at(s.u + 0.01); s.m.position.set(p.x, p.y + D.rad(s.u) * 0.95, p.z); s.m.rotation.set(-0.5, Math.atan2(q.x - p.x, q.z - p.z), 0); }
   const tp = D.pts[0], tq = D.pts[2]; D.tailTip.position.copy(tp); D.tailTip.rotation.y = Math.atan2(tp.x - tq.x, tp.z - tq.z);
+  const su = D.lung ? 0.78 : 0.79, sp2 = at(su); D.seat.position.set(sp2.x, sp2.y + D.rad(su) * 0.97, sp2.z);
   const hp = D.pts[n - 1], hq = D.pts[n - 3]; D.headMount.position.copy(hp);
   _T.subVectors(hp, hq).normalize(); D.headMount.quaternion.setFromUnitVectors(ZV, _T); D.head.rotation.x = D.lung ? 0.25 : o.breath ? 0.55 : 0.85;
   if (D.lung) {
@@ -727,18 +729,21 @@ function rideDragon(dt, mv) {
   if (keys.has('Space') || keys.has('TouchUp')) { P.flying = true; D.alt = Math.min(90, D.alt + dt * 14); }
   if (keys.has('KeyC') || keys.has('TouchDown')) { D.alt = Math.max(0, D.alt - dt * 18); if (D.alt <= 0.1) P.flying = false; }
   jumpP = false;
-  D.x += mv.x * speed * dt; D.z += mv.z * speed * dt;
+  const yaw0 = D.yaw; let fwd = 0;
+  if (mv.mag > 0.1) { const diff = angDiff(Math.atan2(mv.x, mv.z), D.yaw); D.yaw += clamp(diff * dt * 4, -dt * 2.6, dt * 2.6); fwd = mv.mag * clamp(0.3 + 0.7 * Math.cos(diff), 0.15, 1); }
+  D.x += Math.sin(D.yaw) * speed * fwd * dt; D.z += Math.cos(D.yaw) * speed * fwd * dt;
   const r = Math.hypot(D.x, D.z * 0.92); if (r > ISLAND * 1.05) { D.x *= ISLAND * 1.05 / r; D.z *= ISLAND * 1.05 / r; }
-  if (mv.mag > 0.1) D.yaw += angDiff(Math.atan2(mv.x, mv.z), D.yaw) * Math.min(1, dt * 5);
+  const rate = angDiff(D.yaw, yaw0) / Math.max(dt, 1e-3); D.bank = lerp(D.bank || 0, P.flying ? clamp(-rate * 0.3, -0.45, 0.45) : 0, 1 - Math.exp(-dt * 5));
   D.y = Math.max(H(D.x, D.z), 0.2) + (P.flying ? D.alt + 2 : 0);
   if (!P.flying) D.alt = 0;
-  D.speed = mv.mag;
+  D.speed = fwd;
   dtB = dt;
   if (click || keys.has('Mouse0Hold')) { click = false; D.breathHold = 0.35; }
   if (D.breathHold > 0) { D.breathHold -= dt; breathe(30 * TYPES[G.type].dmg * (1 + G.stage), 6 + s * 2); }
   if (skill) { skill = false; const m = G.moves[G.move]; if (m && P.cd <= 0) { P.cd = 3.5; const o = { x: D.x, z: D.z, yaw: D.yaw }; useMove(m, o, swordDmg() * 2.6, true); } }
-  P.x = D.x; P.z = D.z; P.y = D.y + 0.9 * s; P.yaw = D.yaw;
+  P.x = D.x; P.z = D.z; P.y = D.y + 1.4 * s; P.yaw = D.yaw;
 }
+const seatV = new THREE.Vector3();
 function updateDragon(dt) {
   D.t += dt * (P.flying ? 1 : 1); D.breath -= dt; D.cd -= dt;
   if (!P.riding) {
@@ -752,8 +757,10 @@ function updateDragon(dt) {
     if (D.breathHold > 0) { D.breathHold -= dt; dtB = dt; breathe(10 * TYPES[G.type].dmg * (1 + G.stage), 4 + s * 2); }
   }
   dragon.root.position.set(D.x, D.y, D.z); dragon.root.rotation.y = D.yaw;
-  dragon.root.rotation.z = P.flying ? clamp(-angDiff(Math.atan2(moveInput().x, moveInput().z), D.yaw) * 0.4, -0.5, 0.5) : 0;
-  animDragon(dragon, { speed: D.speed || 0, fly: P.flying, flap: G.stage === 3 ? 4 : 6, breath: D.breathHold > 0, t: D.t }, dt);
+  if (!P.riding) D.bank = 0;
+  dragon.root.rotation.set(0, D.yaw, D.bank || 0);
+  animDragon(dragon, { speed: D.speed || 0, fly: P.flying, flap: G.stage === 3 ? 4 : 6, breath: D.breathHold > 0, t: D.t, ridden: P.riding }, dt);
+  if (P.riding) { dragon.root.updateMatrixWorld(true); dragon.seat.getWorldPosition(seatV); P.x = seatV.x; P.y = seatV.y; P.z = seatV.z; }
 }
 // ---------- The five-tailed wolf ----------
 function updateWolf(dt) {
@@ -824,9 +831,9 @@ function updateBosses(dt) {
 
 // ---------- Hero animation ----------
 function syncHero() {
-  const H_ = hero; H_.g.position.set(P.x, P.y, P.z); H_.g.rotation.y = P.yaw;
+  const H_ = hero; H_.g.position.set(P.x, P.y, P.z); H_.g.rotation.set(0, P.yaw, P.riding ? (D.bank || 0) : 0);
   const mvA = Math.min(1, Math.hypot(P.vx || 0, P.vz || 0) / 7.5);
-  H_.body.position.y = P.riding ? -0.55 : Math.abs(Math.sin(P.step)) * 0.06 * mvA;
+  H_.body.position.y = P.riding ? -0.3 : Math.abs(Math.sin(P.step)) * 0.06 * mvA;
   const a = P.atk > 0 ? 1 - P.atk / 0.4 : 0;
   H_.armR.rotation.set(P.atk > 0 ? -1.6 + Math.sin(a * Math.PI) * 0.4 : -0.3 + Math.sin(P.step) * 0.4 * mvA, P.atk > 0 ? -1.2 + a * 2.6 : 0, P.atk > 0 ? -0.4 : 0);
   H_.armL.rotation.x = P.riding ? -0.8 : -Math.sin(P.step) * 0.4 * mvA;
@@ -837,9 +844,9 @@ function syncHero() {
 const camAt = new THREE.Vector3(), camLook = new THREE.Vector3(), tv = new THREE.Vector3();
 function updateCamera(dt, snap) {
   manualT -= dt;
-  const s = P.riding ? stageSize() : 0, dist = P.riding ? 7 + s * 3.2 : 7.5, mvx = P.riding ? D.speed : Math.hypot(P.vx || 0, P.vz || 0);
+  const s = P.riding ? stageSize() : 0, dist = P.riding ? 4.5 + s * 2.3 : 7.5, mvx = P.riding ? D.speed : Math.hypot(P.vx || 0, P.vz || 0);
   if (manualT <= 0 && mvx > 0.3) camYaw += angDiff(P.yaw, camYaw) * Math.min(1, dt * (P.riding ? 1.6 : 0.9));
-  const fx = Math.sin(camYaw), fz = Math.cos(camYaw), ty = P.y + 1.4 + s * 0.8;
+  const fx = Math.sin(camYaw), fz = Math.cos(camYaw), ty = P.y + 1.4 + s * 0.3;
   tv.set(P.x - fx * dist * Math.cos(camPitch), ty + dist * Math.sin(camPitch) + 0.6, P.z - fz * dist * Math.cos(camPitch));
   const gy = H(tv.x, tv.z) + 1.2; if (tv.y < gy) tv.y = gy;
   if (snap) { camAt.copy(tv); camLook.set(P.x, ty, P.z); }
