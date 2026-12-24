@@ -204,7 +204,7 @@ try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); } cat
 if (!renderer) { document.querySelector('.title p').textContent = 'This game needs 3D graphics (WebGL), which this browser has turned off.'; throw new Error('no WebGL'); }
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 0.5, 9000);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 1.0, 6000);
 scene.fog = new THREE.Fog(0xc4dcec, 350, 2800);
 const hemi = new THREE.HemisphereLight(0xdfeeff, 0x4a3a2a, 0.75), sun = new THREE.DirectionalLight(0xfff0d8, 1.35);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 }); sun.shadow.bias = -0.0006;
@@ -268,7 +268,7 @@ function H(x, z) {
   h /= ws;
   if (homeH !== null) { const dh = Math.hypot(x, z - 20); if (dh < 120) h = lerp(h, homeH, sm(1 - dh / 120)); }
   const r = Math.hypot(x, z); if (r > ISLAND * 0.6) { const a = Math.atan2(z, x), edge = ISLAND * (0.9 + fbm(Math.cos(a) * 2.2 + 7, Math.sin(a) * 2.2 - 3) * 0.09); h = lerp(h, -30, sm((r - edge + 450) / 650)); }
-  return h;
+  return h + clamp(h, -0.6, 0.6) * 0.5;
 }
 homeH = Math.max(14, H(0, 20));
 // the ground under (x, z) for something at height y: the sky island's top, or the land
@@ -299,7 +299,8 @@ function groundCol(x, z, h, s, out) {
   out.setRGB(r / ws, g / ws, b / ws);
   const main = BKEYS[im];
   if (ROCKY.has(main) && s > 0.75) out.lerp(_c2.copy(col('#6e665c')), sm((s - 0.75) / 0.45));
-  if (h < 2.6 && main !== 'swamp' && main !== 'tundra' && main !== 'volcano') out.lerp(_c2.copy(col(h < 0.3 ? '#b49c76' : '#dcc894')), sm((2.6 - h) / 1.2));
+  if (h < 2.6 && h >= 0.35 && main !== 'swamp' && main !== 'tundra' && main !== 'volcano') out.lerp(_c2.copy(col('#dcc894')), sm((2.6 - h) / 1.2));
+  if (h < 0.35) { const t = sm(-h / 7), f = sm((0.35 - h) / 0.6); if (main === 'swamp') out.lerp(_c2.copy(col('#3a4424')).lerp(col('#1a2414'), t), f); else out.lerp(_c2.copy(col('#a89470')).lerp(col('#2a8a8a'), sm(-h / 2)).lerp(col('#0c2e4c'), t), f); }
   const n = 1 + vnoise(x * 0.15, z * 0.15) * 0.05; out.r *= n; out.g *= n; out.b *= n;
   return out;
 }
@@ -308,7 +309,7 @@ function groundCol(x, z, h, s, out) {
 const CH = 256, CSEG = 48, CR = 2;
 const chunks = new Map(), terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
 const nearBox = { value: new THREE.Vector4(1, -1, 1, -1) };
-const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
 farMat.onBeforeCompile = (sh) => {
   sh.uniforms.nearBox = nearBox;
   sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -329,8 +330,14 @@ function gridMesh(x0, z0, size, N, m, drop) {
   const mesh = new THREE.Mesh(g3, m); return { mesh, hs, W };
 }
 let farTerrain = null, mapBg = null, water = null, lava = null;
+// a tiling ripple normal map, made from layered waves
+function waterNormals() {
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), img = x.createImageData(N, N), hgt = (i, j) => { let v = 0; for (const [a, b, k] of [[1, 2, 1], [3, -1, 0.6], [-2, 3, 0.45], [5, 4, 0.3], [-6, 1, 0.25]]) v += Math.sin((i * a + j * b) * TAU / N + k * 7) * k; return v; };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const dx = hgt(i + 1, j) - hgt(i - 1, j), dz = hgt(i, j + 1) - hgt(i, j - 1), k = (j * N + i) * 4, l = Math.hypot(dx, dz, 2); img.data[k] = 128 + (-dx / l) * 127; img.data[k + 1] = 128 + (-dz / l) * 127; img.data[k + 2] = 128 + (2 / l) * 127; img.data[k + 3] = 255; }
+  x.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(900, 900); t.anisotropy = 4; return t;
+}
 function buildFar() {
-  const S = ISLAND * 2.3, N = 256, r = gridMesh(-S / 2, -S / 2, S, N, farMat, 2.5); farTerrain = r.mesh; scene.add(farTerrain);
+  const S = ISLAND * 2.3, N = 256, r = gridMesh(-S / 2, -S / 2, S, N, farMat, 0.4); farTerrain = r.mesh; scene.add(farTerrain);
   // the map picture comes from the same samples, with hill shading
   mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = N + 1; const x = mapBg.getContext('2d'), img = x.createImageData(N + 1, N + 1), cl = farTerrain.geometry.attributes.color.array;
   const lin = (v) => Math.round(255 * clamp(Math.pow(Math.max(0, v), 1 / 2.2), 0, 1));
@@ -470,12 +477,14 @@ function updateTrees(px, pz, budget) {
   loCone.count = Math.min(nc, 24000); loBall.count = Math.min(nb, 24000);
   for (const m of [loCone, loBall]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
 }
-function updateWorld(px, pz, all) { updateTerrain(px, pz, all ? 99 : 1); updateTrees(px, pz, all ? 999 : 2); if (water) water.position.set(Math.round(camera.position.x / 50) * 50, 0, Math.round(camera.position.z / 50) * 50); }
+function updateWorld(px, pz, all) { updateTerrain(px, pz, all ? 99 : 1); updateTrees(px, pz, all ? 999 : 2); moveWater(); }
+// the water plane follows the camera in whole ripple tiles, so the ripples never slide; they drift slowly
+function moveWater() { if (!water) return; const tile = 16000 / 900; water.position.set(Math.round(camera.position.x / tile) * tile, 0, Math.round(camera.position.z / tile) * tile); water.material.normalMap.offset.set((time * 0.012) % 1, (time * 0.008) % 1); }
 
 // ---------- Landmarks ----------
 function buildIsland() {
   buildFar(); initTrees();
-  water = part(geo('plane', () => new THREE.PlaneGeometry(1, 1)), new THREE.MeshStandardMaterial({ color: col('#2a7aa8'), roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.86 }), 0, 0, 0, 30000, 30000, 1, scene, true); water.rotation.x = -Math.PI / 2; water.receiveShadow = true;
+  water = part(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: col('#1c5f86'), roughness: 0.3, metalness: 0, transparent: true, opacity: 0.8, normalMap: waterNormals(), normalScale: new THREE.Vector2(0.35, 0.35) }), 0, 0, 0, 16000, 16000, 1, scene, true); water.rotation.x = -Math.PI / 2; water.receiveShadow = true;
   // the volcano's lava lake
   const lh = H(VS[0], VS[1]) + 1.2;
   lava = part(geo('lavaDisc', () => new THREE.CircleGeometry(1, 48)), mat('#ff5a1f', { emissive: col('#ff4a12'), emissiveIntensity: 1.6, roughness: 0.5 }), VS[0], lh, VS[1], 46, 46, 1, scene, true); lava.rotation.x = -Math.PI / 2;
@@ -1460,13 +1469,13 @@ function frame(now) {
     updateHero(dt); updateDragon(dt); updateWolf(dt); updateAnimals(dt); updateBosses(dt); updateFx(dt);
     syncHero(); updateCamera(dt, false); updateWorld(P.x, P.z, false); hud(dt);
     saveT += dt; if (saveT > 10) { saveT = 0; saveGame(); }
-  } else if (state === 'title' || state === 'maker') { const a = time * 0.04; camera.position.set(Math.sin(a) * 260, homeH + 110, 20 + Math.cos(a) * 260); camera.lookAt(0, homeH + 10, 20); if (water) water.position.set(camera.position.x, 0, camera.position.z); }
+  } else if (state === 'title' || state === 'maker') { const a = time * 0.04; camera.position.set(Math.sin(a) * 260, homeH + 110, 20 + Math.cos(a) * 260); camera.lookAt(0, homeH + 10, 20); moveWater(); }
   updateParts(dt);
   renderer.render(scene, camera);
   if (state === 'maker') drawPreview(dt);
   requestAnimationFrame(frame);
 }
-window.__dr = { pv, pick, get state() { return state; }, P, D, get G() { return G; }, get bosses() { return bosses; }, get animals() { return animals; }, feed: () => feed(), H, GY, region, updateWorld, get engaged() { return engaged; }, get fx() { return fx; }, toggleMap };
+window.__dr = { pv, pick, get state() { return state; }, P, D, get G() { return G; }, get bosses() { return bosses; }, get animals() { return animals; }, feed: () => feed(), setCam: (y, p) => { camYaw = y; if (p !== undefined) camPitch = p; manualT = 1e9; }, H, GY, region, updateWorld, get engaged() { return engaged; }, get fx() { return fx; }, toggleMap };
 requestAnimationFrame(frame);
 }
 </script>
