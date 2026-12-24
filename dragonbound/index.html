@@ -59,6 +59,7 @@ h1,h2,h3{font-family:Cinzel,serif;margin:0}
 .prompt{position:absolute;left:50%;bottom:max(70px,calc(env(safe-area-inset-bottom) + 70px));transform:translateX(-50%);background:rgb(0 0 0/.55);border:1px solid var(--gold);color:var(--gold);font-weight:800;padding:6px 14px;border-radius:999px;white-space:nowrap}
 #mb{position:fixed;top:calc(max(12px,env(safe-area-inset-top)) + 212px);right:max(14px,env(safe-area-inset-right));width:44px;height:44px;border-radius:12px;border:1px solid rgb(255 255 255/.25);background:rgb(0 0 0/.45);pointer-events:auto;font-size:11px}
 #bigmap{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(640px,92vw,82vh);height:auto;aspect-ratio:1;border-radius:16px;border:2px solid rgb(255 255 255/.35);box-shadow:0 10px 60px rgb(0 0 0/.7);pointer-events:auto;z-index:20}
+#fade{position:fixed;inset:0;background:#0b0a10;color:#f0c060;display:grid;place-items:center;font:600 22px Cinzel,serif;z-index:30;transition:opacity .4s;pointer-events:auto}
 #pb{position:fixed;top:calc(max(12px,env(safe-area-inset-top)) + 160px);right:max(14px,env(safe-area-inset-right));width:44px;height:44px;border-radius:12px;border:1px solid rgb(255 255 255/.25);background:rgb(0 0 0/.45);pointer-events:auto}
 .tc{position:fixed;border-radius:50%;border:2px solid rgb(255 255 255/.3);background:rgb(0 0 0/.35);font-weight:800;font-size:13px;touch-action:none;pointer-events:auto;width:66px;height:66px}
 .stick{position:fixed;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;border:2px solid rgb(255 255 255/.25);background:rgb(0 0 0/.25);touch-action:none;pointer-events:auto}
@@ -78,10 +79,11 @@ h1,h2,h3{font-family:Cinzel,serif;margin:0}
   <div class="bossbar" id="bossbar" hidden><b id="bossName"></b><div class="bar"><i id="bossF"></i></div></div>
   <div class="toast" id="toast" hidden></div>
   <div class="prompt" id="prompt" hidden></div>
-  <div class="help" id="help">WASD move · Shift run · Space jump · click attack · right click or K signature move · Q switch move · F feed dragon · R ride · riding: Space fly up, C down, Shift faster, click breath · M map · drag to look · P pause</div>
+  <div class="help" id="help">WASD move · Shift run · Space jump · click attack · right click or K signature move · Q switch move · F feed dragon · R ride · riding: Space fly up, C down, Shift faster, click breath · M map (fly to places you've found) · fly higher to fly faster · drag to look · P pause</div>
   <button id="pb" aria-label="Pause">II</button>
   <button id="mb" aria-label="Island map">Map</button>
   <canvas id="bigmap" width="640" height="640" hidden aria-label="Island map"></canvas>
+  <div id="fade" hidden></div>
   <div class="stick" id="stick" hidden><i id="knob"></i></div>
   <button class="tc" id="tA" hidden style="right:96px;bottom:30px">Attack</button>
   <button class="tc" id="tK" hidden style="right:22px;bottom:96px">Move</button>
@@ -160,29 +162,34 @@ const ELEMENTS = {
 const STAGES = [{ name: 'Hatchling', size: 0.55 }, { name: 'Young dragon', size: 1.1 }, { name: 'Adult dragon', size: 2.3 }, { name: 'Elder dragon', size: 4.2 }, { name: 'Master dragon', size: 6 }];
 const MEAT_PER_STAGE = 30;
 
-// ---------- The island: 4 km in radius (10 times wider than before, so 100 times the area) ----------
-const ISLAND = 4000;
-// each land has a seed point; the island is a warped map of their regions, blended at the borders
+// ---------- The island: 40 km in radius, 80 km across (100 times the area of the last one) ----------
+const ISLAND = 40000, CELL = 5200;
+// the lands: temp is where they like to be (-1 the cold north, +1 the hot south); ring is how far from camp they appear
 const BIOMES = {
-  meadow: { name: 'Meadow', at: [0, 0] },
-  forest: { name: 'Pine forest', at: [0, -1400] },
-  ruins: { name: 'Ancient ruins', at: [-1250, -750] },
-  swamp: { name: 'Swamp', at: [-1400, 520] },
-  autumn: { name: 'Autumn woods', at: [-500, 1380] },
-  blossom: { name: 'Blossom hills', at: [900, 1150] },
-  canyon: { name: 'Red canyon', at: [1420, -220] },
-  peaks: { name: 'Snowy peaks', at: [-400, -2900] },
-  tundra: { name: 'Frozen tundra', at: [-2300, -1900] },
-  mushroom: { name: 'Mushroom forest', at: [-2850, 300] },
-  jungle: { name: 'Jungle', at: [-1700, 2400] },
-  volcano: { name: 'Volcano', at: [700, 2850] },
-  desert: { name: 'Desert', at: [2650, 1300] },
-  crystal: { name: 'Crystal fields', at: [2300, -1800] },
+  meadow: { name: 'Meadow', temp: 0, ring: [0, 20000], w: 0.8 },
+  forest: { name: 'Pine forest', temp: -0.35, ring: [0, 32000], w: 1.2 },
+  autumn: { name: 'Autumn woods', temp: 0.05, ring: [0, 26000], w: 1 },
+  blossom: { name: 'Blossom hills', temp: 0.2, ring: [0, 22000], w: 0.9 },
+  swamp: { name: 'Swamp', temp: 0.25, ring: [3000, 32000], w: 0.8 },
+  ruins: { name: 'Ancient ruins', temp: 0, ring: [3000, 26000], w: 0.7 },
+  canyon: { name: 'Red canyon', temp: 0.45, ring: [3000, 32000], w: 0.9 },
+  savanna: { name: 'Golden savanna', temp: 0.5, ring: [3000, 28000], w: 0.9 },
+  highlands: { name: 'Windy highlands', temp: -0.1, ring: [8000, 38000], w: 0.9 },
+  silverwood: { name: 'Silverwood', temp: -0.45, ring: [8000, 38000], w: 0.8 },
+  desert: { name: 'Desert', temp: 0.85, ring: [10000, 40000], w: 1.1 },
+  jungle: { name: 'Jungle', temp: 0.65, ring: [10000, 40000], w: 1 },
+  mushroom: { name: 'Mushroom forest', temp: 0, ring: [10000, 40000], w: 0.8 },
+  crystal: { name: 'Crystal fields', temp: -0.2, ring: [10000, 40000], w: 0.8 },
+  peaks: { name: 'Snowy peaks', temp: -0.7, ring: [10000, 40000], w: 1.1 },
+  tundra: { name: 'Frozen tundra', temp: -0.95, ring: [10000, 40000], w: 1.1 },
+  volcano: { name: 'Volcano', temp: 0.6, ring: [12000, 40000], w: 0.7 },
+  lavafields: { name: 'Lava fields', temp: 0.75, ring: [20000, 40000], w: 0.7 },
+  ashlands: { name: 'Ash wastes', temp: 0.45, ring: [20000, 40000], w: 0.7 },
 };
-const BKEYS = Object.keys(BIOMES), NB = BKEYS.length, BSEED = BKEYS.map((k) => BIOMES[k].at);
+const BKEYS = Object.keys(BIOMES), NB = BKEYS.length, BIX = {}; BKEYS.forEach((k, i) => { BIX[k] = i; });
 const SKY = { x: 300, z: -520, y: 380, r: 150 };   // the floating island of the Void Dragon
 const TEMPLE = { x: 900, z: -1000 };                 // the Dragon Temple, where an elder becomes a master
-// bosses: tier 1 guard the inner lands, tier 2 the outer lands, tier 3 the sky island
+// bosses: tier 1 guard the inner lands, tier 2 the middle, tier 4 the far edge of the island; tier 3 is the sky island
 const BOSSES = [
   { id: 'roc', name: 'Storm Roc', bio: 'forest', kind: 'roc', col: '#26365a', acc: '#ffe14d', move: 'storm', moveName: 'Lightning strike', sword: 'Thunder Sword', hp: 1500, tier: 1, size: 1.6, el: 'lightning' },
   { id: 'shade', name: 'Shade King', bio: 'ruins', kind: 'wraith', col: '#2a1a3a', acc: '#c48aff', move: 'shadow', moveName: 'Shadow blink', sword: 'Shadow Sword', hp: 1400, tier: 1, size: 1.9, el: 'dark' },
@@ -190,18 +197,24 @@ const BOSSES = [
   { id: 'treant', name: 'Harvest Treant', bio: 'autumn', kind: 'treant', col: '#5a3a22', acc: '#ff8a2a', move: 'root', moveName: 'Root snare', sword: 'Root Sword', hp: 1700, tier: 1, size: 1.7, el: 'earth' },
   { id: 'phoenix', name: 'Blossom Phoenix', bio: 'blossom', kind: 'phoenix', col: '#e85a8a', acc: '#ffd36a', move: 'petal', moveName: 'Petal storm', sword: 'Petal Sword', hp: 1500, tier: 1, size: 1.5, el: 'light' },
   { id: 'behemoth', name: 'Stone Behemoth', bio: 'canyon', kind: 'golem', col: '#8a5a3a', acc: '#ffb070', move: 'quake', moveName: 'Ground slam', sword: 'Quake Sword', hp: 1800, tier: 1, size: 1.9, el: 'earth' },
-  { id: 'wyrm', name: 'Glacier Wyrm', bio: 'peaks', kind: 'wyrm', col: '#4a8ac8', acc: '#e8f8ff', move: 'ice', moveName: 'Ice spikes', sword: 'Frost Sword', hp: 3000, tier: 2, size: 1.7, el: 'frost', off: [250, 380] },
-  { id: 'titan', name: 'Frost Titan', bio: 'tundra', kind: 'titan', col: '#9ccce8', acc: '#e8fbff', move: 'blizzard', moveName: 'Blizzard', sword: 'Blizzard Sword', hp: 3400, tier: 2, size: 2.4, el: 'frost', off: [200, 0] },
+  { id: 'sunwyvern', name: 'Sun Wyvern', bio: 'savanna', kind: 'sunwyvern', col: '#d8a830', acc: '#ffe070', move: 'radiance', moveName: 'Solar beams', sword: 'Sun Sword', hp: 1800, tier: 1, size: 1.7, el: 'light' },
+  { id: 'wyrm', name: 'Glacier Wyrm', bio: 'peaks', kind: 'wyrm', col: '#4a8ac8', acc: '#e8f8ff', move: 'ice', moveName: 'Ice spikes', sword: 'Frost Sword', hp: 3000, tier: 2, size: 1.7, el: 'frost' },
+  { id: 'titan', name: 'Frost Titan', bio: 'tundra', kind: 'titan', col: '#9ccce8', acc: '#e8fbff', move: 'blizzard', moveName: 'Blizzard', sword: 'Blizzard Sword', hp: 3400, tier: 2, size: 2.4, el: 'frost' },
   { id: 'spore', name: 'Spore Mother', bio: 'mushroom', kind: 'shroom', col: '#8a3aa8', acc: '#b8f05a', move: 'spore', moveName: 'Spore cloud', sword: 'Spore Sword', hp: 3000, tier: 2, size: 2.1, el: 'poison' },
   { id: 'rex', name: 'Thornjaw Rex', bio: 'jungle', kind: 'rex', col: '#3a6a2a', acc: '#a8d050', move: 'thorn', moveName: 'Thorn eruption', sword: 'Thorn Sword', hp: 3300, tier: 2, size: 1.7, el: 'poison' },
-  { id: 'drake', name: 'Cinder Drake', bio: 'volcano', kind: 'drake', col: '#a8281a', acc: '#ffb347', move: 'fire', moveName: 'Fire breath', sword: 'Flame Sword', hp: 3600, tier: 2, size: 1.7, el: 'fire', off: [0, -58] },
-  { id: 'sandwyrm', name: 'Sand Wyrm', bio: 'desert', kind: 'sandwyrm', col: '#c8a060', acc: '#8a5a30', move: 'sand', moveName: 'Sandstorm', sword: 'Sandstorm Sword', hp: 3200, tier: 2, size: 1.9, el: 'earth', off: [-330, 330] },
-  { id: 'hydra', name: 'Crystal Hydra', bio: 'crystal', kind: 'hydra', col: '#6a4aa8', acc: '#e0c8ff', move: 'crystal', moveName: 'Crystal lance', sword: 'Crystal Sword', hp: 3800, tier: 2, size: 1.7, el: 'frost', off: [150, 150] },
+  { id: 'drake', name: 'Cinder Drake', bio: 'volcano', kind: 'drake', col: '#a8281a', acc: '#ffb347', move: 'fire', moveName: 'Fire breath', sword: 'Flame Sword', hp: 3600, tier: 2, size: 1.7, el: 'fire' },
+  { id: 'sandwyrm', name: 'Sand Wyrm', bio: 'desert', kind: 'sandwyrm', col: '#c8a060', acc: '#8a5a30', move: 'sand', moveName: 'Sandstorm', sword: 'Sandstorm Sword', hp: 3200, tier: 2, size: 1.9, el: 'earth' },
+  { id: 'hydra', name: 'Crystal Hydra', bio: 'crystal', kind: 'hydra', col: '#6a4aa8', acc: '#e0c8ff', move: 'crystal', moveName: 'Crystal lance', sword: 'Crystal Sword', hp: 3800, tier: 2, size: 1.7, el: 'frost' },
+  { id: 'skyserpent', name: 'Sky Serpent', bio: 'highlands', kind: 'skyserpent', col: '#e8f4f0', acc: '#7ae8d8', move: 'cyclone', moveName: 'Cyclone', sword: 'Cyclone Sword', hp: 3500, tier: 2, size: 1.8, el: 'wind' },
+  { id: 'moonwolf', name: 'Moon Wolf', bio: 'silverwood', kind: 'moonwolf', col: '#c8d4e8', acc: '#9ad8ff', move: 'howl', moveName: 'Moon howl', sword: 'Moon Sword', hp: 3200, tier: 2, size: 1, el: 'frost' },
+  { id: 'scorpion', name: 'Scorpion King', bio: 'desert', kind: 'scorpion', col: '#4a3018', acc: '#ffb030', move: 'sting', moveName: 'Venom sting', sword: 'Sting Sword', hp: 3100, tier: 2, size: 1.9, el: 'poison' },
+  { id: 'twinqueen', name: 'Acid Twinwing', bio: 'swamp', kind: 'twinqueen', col: '#4a2a6a', acc: '#c8f05a', move: 'acid', moveName: 'Acid breath', sword: 'Acid Sword', hp: 3400, tier: 2, size: 1.7, el: 'poison' },
+  { id: 'magma', name: 'Magma Colossus', bio: 'lavafields', kind: 'magma', col: '#2a1a14', acc: '#ff6a1a', move: 'meteor', moveName: 'Meteor rain', sword: 'Meteor Sword', hp: 7000, tier: 4, size: 2.6, el: 'fire' },
+  { id: 'bonedragon', name: 'Bone Dragon', bio: 'ashlands', kind: 'bonedragon', col: '#d8d0c0', acc: '#7aff9a', move: 'curse', moveName: 'Death curse', sword: 'Curse Sword', hp: 6500, tier: 4, size: 1.9, el: 'dark' },
+  { id: 'leviathan', name: 'Tidal Leviathan', bio: 'coast', kind: 'leviathan', col: '#1e5a7a', acc: '#9af0ff', move: 'tide', moveName: 'Tidal wave', sword: 'Tide Sword', hp: 7500, tier: 4, size: 2, el: 'frost' },
   { id: 'void', name: 'Void Dragon', bio: 'sky', kind: 'void', col: '#14081e', acc: '#b06aff', move: 'void', moveName: 'Void rift', sword: 'Void Sword', hp: 9000, tier: 3, size: 1.9, el: 'dark', extra: ['shadow', 'fire', 'storm', 'crystal'] },
 ];
-for (const B of BOSSES) { if (B.bio === 'sky') { B.x = SKY.x; B.z = SKY.z; B.y0 = SKY.y; } else { const [sx, sz] = BIOMES[B.bio].at, [ox, oz] = B.off || [0, 0]; B.x = sx + ox; B.z = sz + oz; } B.dmg = [0, 30, 48, 70][B.tier]; }
-const MOVE_FX = { fire: '#ff7a2e', ice: '#a8e6ff', storm: '#ffe14d', venom: '#9ef04a', quake: '#d8b47a', shadow: '#a35cff', root: '#c8883a', petal: '#ff9ac8', blizzard: '#e0f6ff', spore: '#b8f05a', thorn: '#7ac84a', sand: '#e8c07a', crystal: '#c08aff', void: '#8a3aff' };
-
+const MOVE_FX = { fire: '#ff7a2e', ice: '#a8e6ff', storm: '#ffe14d', venom: '#9ef04a', quake: '#d8b47a', shadow: '#a35cff', root: '#c8883a', petal: '#ff9ac8', blizzard: '#e0f6ff', spore: '#b8f05a', thorn: '#7ac84a', sand: '#e8c07a', crystal: '#c08aff', void: '#8a3aff', tide: '#7ae8ff', meteor: '#ff5a1a', cyclone: '#e8fff8', curse: '#7aff9a', sting: '#ffb030', howl: '#b8d8ff', acid: '#b8ff3a', radiance: '#ffe070' };
 // ---------- Three.js ----------
 const cv = $('c');
 let renderer = null;
@@ -210,7 +223,7 @@ if (!renderer) { document.querySelector('.title p').textContent = 'This game nee
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 1.0, 6000);
-scene.fog = new THREE.Fog(0xc4dcec, 350, 2800);
+scene.fog = new THREE.Fog(0xc4dcec, 500, 3300);
 const hemi = new THREE.HemisphereLight(0xdfeeff, 0x4a3a2a, 0.75), sun = new THREE.DirectionalLight(0xfff0d8, 1.35);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 }); sun.shadow.bias = -0.0006;
 scene.add(hemi, sun, sun.target);
@@ -232,19 +245,33 @@ function vnoise(x, y) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - x
 const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1, y * 2.1) * 0.28 + vnoise(x * 4.3, y * 4.3) * 0.17;
 const sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const dist = (x, z, a, b) => Math.hypot(x - a, z - b);
-const BW = new Float32Array(NB); let bwSum = 1;
-// fills BW with how much each land counts at (x, z), and returns the main one
-function biomeWeights(x, z) {
-  const wx = x + fbm(x * 0.0007, z * 0.0007) * 380, wz = z + fbm(x * 0.0007 + 31.7, z * 0.0007 - 17.3) * 380;
-  let dmin = 1e9, imin = 0;
-  for (let i = 0; i < NB; i++) { const d = Math.hypot(wx - BSEED[i][0], wz - BSEED[i][1]); BW[i] = d; if (d < dmin) { dmin = d; imin = i; } }
-  bwSum = 0;
-  for (let i = 0; i < NB; i++) { const e = (BW[i] - dmin) / 170; BW[i] = e < 2.6 ? Math.exp(-e * e) : 0; bwSum += BW[i]; }
-  return imin;
+// ---------- The lands: a grid of cells, each with a jittered centre and a land chosen by its place and climate ----------
+const cellCache = new Map();
+function cellAt(ci, cj) {
+  const key = ci * 4096 + cj; let c = cellCache.get(key); if (c) return c;
+  const home = ci === 0 && cj === 0;
+  const x = home ? 0 : (ci + (hash2(ci * 1.37 + 0.5, cj * 2.11 - 0.3) - 0.5) * 0.7) * CELL, z = home ? 0 : (cj + (hash2(ci * 3.1 + 7.2, cj * 0.71 - 3.3) - 0.5) * 0.7) * CELL;
+  const r = Math.hypot(x, z), temp = clamp(z / 26000, -1, 1) + (hash2(ci * 5.3 - 1, cj * 4.7 + 2) - 0.5) * 0.6;
+  let b = 'meadow';
+  if (!home) {
+    let tot = 0; const ws = BKEYS.map((k) => { const B = BIOMES[k], ok = r >= B.ring[0] && r <= B.ring[1], w = ok ? B.w * Math.exp(-((temp - B.temp) ** 2) / 0.28) : 0; tot += w; return w; });
+    let p = hash2(ci * 7.7 + 3.1, cj * 9.3 - 1.7) * tot; for (let i = 0; i < NB; i++) { p -= ws[i]; if (p <= 0) { b = BKEYS[i]; break; } }
+  }
+  c = { ci, cj, x, z, b }; cellCache.set(key, c); return c;
 }
-function region(x, z) { return BKEYS[biomeWeights(x, z)]; }
-const VS = BIOMES.volcano.at, DS = BIOMES.desert.at;
+// fills the blend list with the cells around (x, z) and how much each counts; returns the main cell
+const BWc = new Array(9), BWw = new Float32Array(9); let NBW = 0, bwSum = 1;
+function biomeWeights(x, z) {
+  const wx = x + fbm(x * 0.00025, z * 0.00025) * 1300 + fbm(x * 0.0009, z * 0.0009) * 420 + fbm(x * 0.004, z * 0.004) * 60, wz = z + fbm(x * 0.00025 + 31.7, z * 0.00025 - 17.3) * 1300 + fbm(x * 0.0009 - 5, z * 0.0009 + 9) * 420 + fbm(x * 0.004 + 3, z * 0.004 - 8) * 60;
+  const ci = Math.round(wx / CELL), cj = Math.round(wz / CELL); let dmin = 1e12, main = null; NBW = 0;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const c = cellAt(ci + di, cj + dj), d = Math.hypot(wx - c.x, wz - c.z); BWc[NBW] = c; BWw[NBW] = d; NBW++; if (d < dmin) { dmin = d; main = c; } }
+  bwSum = 0; for (let k = 0; k < NBW; k++) { const e = (BWw[k] - dmin) / 300; BWw[k] = e < 2.6 ? Math.exp(-e * e) : 0; bwSum += BWw[k]; }
+  return main;
+}
+function region(x, z) { return biomeWeights(x, z).b; }
 const ridged = (x, z) => 1 - Math.abs(vnoise(x, z));
+const lavaV = (x, z) => Math.abs(vnoise(x * 0.0035 + 4, z * 0.0035));
+// the height of each land, given the cell it belongs to (for volcanoes and oases, which sit at the cell's centre)
 const HF = {
   meadow: (x, z, sw) => 16 + sw * 0.4 + fbm(x * 0.004, z * 0.004) * 9 + fbm(x * 0.02, z * 0.02) * 1.5,
   forest: (x, z, sw) => 20 + sw + fbm(x * 0.003, z * 0.003) * 28 + fbm(x * 0.015, z * 0.015) * 3,
@@ -252,34 +279,36 @@ const HF = {
   swamp: (x, z) => 0.9 + fbm(x * 0.01, z * 0.01) * 2.4 + fbm(x * 0.05, z * 0.05) * 0.4,
   autumn: (x, z, sw) => 18 + sw + fbm(x * 0.0035 + 5, z * 0.0035) * 24 + fbm(x * 0.016, z * 0.016) * 3,
   blossom: (x, z, sw) => 18 + sw * 0.6 + sm(fbm(x * 0.003 + 9, z * 0.003) * 1.4 + 0.5) * 48 + fbm(x * 0.02, z * 0.02) * 2,
-  // smooth, flat-topped mesas with layered sandstone walls (no stair steps)
   canyon: (x, z) => { const m = fbm(x * 0.0022 + 3, z * 0.0022 - 7); return 9 + fbm(x * 0.01, z * 0.01) * 2 + sm((m + 0.05) / 0.11) * 55 + sm((m - 0.28) / 0.09) * 35 + fbm(x * 0.03, z * 0.03) * 1.2; },
+  savanna: (x, z, sw) => 14 + sw * 0.5 + fbm(x * 0.002, z * 0.002) * 10 + fbm(x * 0.01, z * 0.01) * 1.5,
+  // flat-topped table mountains with sheer cliffs
+  highlands: (x, z, sw) => { const m = fbm(x * 0.0016 + 11, z * 0.0016 - 4); return 20 + sw * 0.5 + fbm(x * 0.006, z * 0.006) * 6 + sm((m - 0.1) / 0.07) * 110 + fbm(x * 0.03, z * 0.03) * 1.5; },
+  silverwood: (x, z, sw) => 18 + sw + fbm(x * 0.003 + 2, z * 0.003) * 22 + fbm(x * 0.015, z * 0.015) * 3,
+  desert: (x, z, sw, c) => { const p = (x * 0.88 + z * 0.47) * 0.05 + fbm(x * 0.0016, z * 0.0016) * 3.5, d = dist(x, z, c.x, c.z); return Math.max(3, 16 + sw * 0.3 + fbm(x * 0.002, z * 0.002) * 10) + Math.pow(0.5 + 0.5 * Math.sin(p), 2.2) * 13 * (0.75 + 0.25 * vnoise(x * 0.004, z * 0.004)) - sm(1 - d / 210) * 30; },
+  jungle: (x, z, sw) => { const k = vnoise(x * 0.0045, z * 0.0045); return 12 + sw * 0.6 + fbm(x * 0.004, z * 0.004) * 18 + Math.pow(sm((k - 0.45) / 0.25), 1.5) * 110; },
+  mushroom: (x, z, sw) => 14 + sw + fbm(x * 0.005, z * 0.005) * 14 + fbm(x * 0.03, z * 0.03),
+  crystal: (x, z, sw) => 25 + sw + Math.pow(ridged(x * 0.004, z * 0.004), 3) * 45 + fbm(x * 0.02, z * 0.02) * 3,
   peaks: (x, z, sw) => 40 + sw + Math.pow(ridged(x * 0.0016, z * 0.0016), 2.2) * 230 + Math.pow(ridged(x * 0.0034 + 4, z * 0.0034), 2) * 60,
   tundra: (x, z, sw) => { const h = 12 + sw * 0.6 + fbm(x * 0.0025, z * 0.0025) * 16, f = fbm(x * 0.004 + 11, z * 0.004); return lerp(h, 0.6, sm((-0.2 - f) / 0.1)); },
-  mushroom: (x, z, sw) => 14 + sw + fbm(x * 0.005, z * 0.005) * 14 + fbm(x * 0.03, z * 0.03),
-  // limestone towers rise out of the jungle
-  jungle: (x, z, sw) => { const k = vnoise(x * 0.0045, z * 0.0045); return 12 + sw * 0.6 + fbm(x * 0.004, z * 0.004) * 18 + Math.pow(sm((k - 0.45) / 0.25), 1.5) * 110; },
-  volcano: (x, z, sw) => { const d = dist(x, z, VS[0], VS[1]); let h = 15 + sw * 0.5 + Math.pow(Math.max(0, 1 - d / 1000), 1.5) * 280 + fbm(x * 0.01, z * 0.01) * 4; if (d < 170) h = lerp(h, 110 + sm((d - 60) / 100) * 105, sm((170 - d) / 25)); return h; },
-  // smooth wind-shaped dunes, with an oasis in the middle
-  desert: (x, z, sw) => { const p = (x * 0.88 + z * 0.47) * 0.05 + fbm(x * 0.0016, z * 0.0016) * 3.5, d = dist(x, z, DS[0], DS[1]); return Math.max(3, 16 + sw * 0.3 + fbm(x * 0.002, z * 0.002) * 10) + Math.pow(0.5 + 0.5 * Math.sin(p), 2.2) * 13 * (0.75 + 0.25 * vnoise(x * 0.004, z * 0.004)) - sm(1 - d / 210) * 30; },
-  crystal: (x, z, sw) => 25 + sw + Math.pow(ridged(x * 0.004, z * 0.004), 3) * 45 + fbm(x * 0.02, z * 0.02) * 3,
+  volcano: (x, z, sw, c) => { const d = dist(x, z, c.x, c.z); let h = 15 + sw * 0.5 + Math.pow(Math.max(0, 1 - d / 1000), 1.5) * 280 + fbm(x * 0.01, z * 0.01) * 4; if (d < 170) h = lerp(h, 110 + sm((d - 60) / 100) * 105, sm((170 - d) / 25)); return h; },
+  // black basalt cut by glowing lava channels
+  lavafields: (x, z, sw) => 12 + sw * 0.4 + fbm(x * 0.004, z * 0.004) * 10 - (1 - sm(lavaV(x, z) / 0.09)) * 5,
+  ashlands: (x, z, sw) => 16 + sw * 0.6 + fbm(x * 0.0025 + 8, z * 0.0025) * 18 + Math.pow(ridged(x * 0.006, z * 0.006), 4) * 14,
 };
-const HFL = BKEYS.map((k) => HF[k]);
 let homeH = null, templeH = null;
 function H(x, z) {
   biomeWeights(x, z);
   const sw = fbm(x * 0.0009, z * 0.0009) * 25; let h = 0, ws = 0;
-  for (let i = 0; i < NB; i++) { const w = BW[i]; if (w > 0.003) { h += w * HFL[i](x, z, sw); ws += w; } }
+  for (let k = 0; k < NBW; k++) { const w = BWw[k]; if (w > 0.003) { const c = BWc[k]; h += w * HF[c.b](x, z, sw, c); ws += w; } }
   h /= ws;
   if (homeH !== null) { const dh = Math.hypot(x, z - 20); if (dh < 120) h = lerp(h, homeH, sm(1 - dh / 120)); }
   if (templeH !== null) { const dt2 = Math.hypot(x - TEMPLE.x, z - TEMPLE.z); if (dt2 < 190) h = lerp(h, templeH, sm((190 - dt2) / 90)); }
-  const r = Math.hypot(x, z); if (r > ISLAND * 0.6) { const a = Math.atan2(z, x), edge = ISLAND * (0.9 + fbm(Math.cos(a) * 2.2 + 7, Math.sin(a) * 2.2 - 3) * 0.09); h = lerp(h, -30, sm((r - edge + 450) / 650)); }
+  const r = Math.hypot(x, z); if (r > ISLAND * 0.6) { const a = Math.atan2(z, x), edge = ISLAND * (0.9 + fbm(Math.cos(a) * 3 + 7, Math.sin(a) * 3 - 3) * 0.06 + fbm(Math.cos(a) * 14, Math.sin(a) * 14) * 0.015); h = lerp(h, -30, sm((r - edge + 900) / 1300)); }
   return h + clamp(h, -0.6, 0.6) * 0.5;
 }
-homeH = Math.max(14, H(0, 20)); templeH = Math.max(18, H(TEMPLE.x, TEMPLE.z));
-// the ground under (x, z) for something at height y: the sky island's top, or the land
 // the temple stands on six broad 2 m steps
 function templeFloor(x, z) { const m = Math.max(Math.abs(x - TEMPLE.x), Math.abs(z - TEMPLE.z)); return m < 65 ? templeH + 2 * Math.min(6, Math.floor((65 - m) / 5) + 1) : null; }
+// the ground under (x, z) for something at height y: the sky island's top, the temple, or the land
 function GY(x, z, y) { if (y !== undefined && y > SKY.y - 60 && Math.hypot(x - SKY.x, z - SKY.z) < SKY.r) return SKY.y; const t = templeFloor(x, z); return t !== null ? t : H(x, z); }
 const _gc = new THREE.Color(), mix = (a, b, t) => _gc.copy(col(a)).lerp(col(b), clamp(t, 0, 1));
 const GC = {
@@ -290,32 +319,62 @@ const GC = {
   autumn: (x, z) => mix('#8a6a2e', '#c86e28', 0.5 + fbm(x * 0.025, z * 0.025) * 1.2),
   blossom: (x, z) => { const t = fbm(x * 0.03 + 3, z * 0.03); return t > 0.3 ? mix('#e8a8c8', '#f6c8dc', t) : mix('#78b858', '#96ca6a', 0.5 + t); },
   canyon: (x, z, h, s) => s > 0.5 ? mix('#a8482a', '#e8985a', 0.5 + 0.5 * Math.sin(h * 0.28 + fbm(x * 0.01, z * 0.01) * 2)) : mix('#c87a42', '#e0a060', 0.5 + fbm(x * 0.02, z * 0.02)),
+  savanna: (x, z) => mix('#b8963e', '#dcc068', 0.5 + fbm(x * 0.02, z * 0.02)),
+  highlands: (x, z, h, s) => s > 0.7 ? mix('#746e62', '#968e80', 0.5 + fbm(x * 0.03, z * 0.03)) : mix('#527e36', '#78a048', 0.5 + fbm(x * 0.02, z * 0.02)),
+  silverwood: (x, z) => mix('#4a5e70', '#6a8298', 0.5 + fbm(x * 0.03, z * 0.03)),
+  desert: (x, z, h) => h < 2.2 ? mix('#c8b080', '#d8c090', 0.5) : mix('#d6ac6c', '#f2d69c', 0.55 + 0.22 * Math.sin((x * 0.47 - z * 0.88) * 0.3) + fbm(x * 0.01, z * 0.01) * 0.4),
+  jungle: (x, z, h, s) => s > 0.85 ? mix('#86867a', '#a8a894', 0.5 + fbm(x * 0.03, z * 0.03)) : mix('#226428', '#348a36', 0.5 + fbm(x * 0.03, z * 0.03)),
+  mushroom: (x, z) => mix('#4a3a5e', '#6e4c7e', 0.5 + fbm(x * 0.03, z * 0.03)),
+  crystal: (x, z) => mix('#46446a', '#6c5a9c', 0.5 + fbm(x * 0.03, z * 0.03)),
   peaks: (x, z, h, s) => (h > 150 + fbm(x * 0.01, z * 0.01) * 30 && s < 1.2) ? mix('#e6edf3', '#ffffff', 0.5) : (h > 95 || s > 0.8) ? mix('#66666e', '#8a8a92', 0.5 + fbm(x * 0.03, z * 0.03)) : mix('#466a3c', '#5a7a4a', 0.5),
   tundra: (x, z, h, s) => h < 1.3 ? mix('#96cfee', '#c4e6f8', 0.5 + fbm(x * 0.03, z * 0.03)) : s > 0.9 ? mix('#7a8a9a', '#98a8b8', 0.5) : mix('#dde7f0', '#f8fbfd', 0.5 + fbm(x * 0.02, z * 0.02)),
-  mushroom: (x, z) => mix('#4a3a5e', '#6e4c7e', 0.5 + fbm(x * 0.03, z * 0.03)),
-  jungle: (x, z, h, s) => s > 0.85 ? mix('#86867a', '#a8a894', 0.5 + fbm(x * 0.03, z * 0.03)) : mix('#226428', '#348a36', 0.5 + fbm(x * 0.03, z * 0.03)),
-  volcano: (x, z, h) => { const d = dist(x, z, VS[0], VS[1]); return d < 75 ? mix('#3a1a10', '#ff5a1f', sm((60 - d) / 20)) : mix('#2a2422', '#4c3e36', 0.5 + fbm(x * 0.02, z * 0.02)); },
-  desert: (x, z, h) => h < 2.2 ? mix('#c8b080', '#d8c090', 0.5) : mix('#d6ac6c', '#f2d69c', 0.55 + 0.22 * Math.sin((x * 0.47 - z * 0.88) * 0.3) + fbm(x * 0.01, z * 0.01) * 0.4),
-  crystal: (x, z) => mix('#46446a', '#6c5a9c', 0.5 + fbm(x * 0.03, z * 0.03)),
+  volcano: (x, z, h, s, c) => { const d = dist(x, z, c.x, c.z); return d < 75 ? mix('#3a1a10', '#ff5a1f', sm((60 - d) / 20)) : mix('#2a2422', '#4c3e36', 0.5 + fbm(x * 0.02, z * 0.02)); },
+  lavafields: (x, z) => { const v = lavaV(x, z); return v < 0.09 ? mix('#ff5a14', '#ffb040', 1 - v / 0.09) : mix('#1c1818', '#3a302a', 0.5 + fbm(x * 0.03, z * 0.03)); },
+  ashlands: (x, z) => mix('#3a3836', '#5e5852', 0.5 + fbm(x * 0.03, z * 0.03)),
 };
-const GCL = BKEYS.map((k) => GC[k]), ROCKY = new Set(['meadow', 'forest', 'autumn', 'blossom', 'ruins', 'mushroom', 'crystal', 'swamp']);
+const ROCKY = new Set(['meadow', 'forest', 'autumn', 'blossom', 'ruins', 'mushroom', 'crystal', 'swamp', 'silverwood', 'savanna', 'ashlands']);
 const _c2 = new THREE.Color();
 // colour of the ground at (x, z), with height h and steepness s, blended across land borders
 function groundCol(x, z, h, s, out) {
-  const im = biomeWeights(x, z); let r = 0, g = 0, b = 0, ws = 0;
-  for (let i = 0; i < NB; i++) { const w = BW[i]; if (w < 0.01) continue; const c = GCL[i](x, z, h, s); r += c.r * w; g += c.g * w; b += c.b * w; ws += w; }
+  const mc = biomeWeights(x, z); let r = 0, g = 0, b = 0, ws = 0;
+  for (let k = 0; k < NBW; k++) { const w = BWw[k]; if (w < 0.01) continue; const c = GC[BWc[k].b](x, z, h, s, BWc[k]); r += c.r * w; g += c.g * w; b += c.b * w; ws += w; }
   out.setRGB(r / ws, g / ws, b / ws);
-  const main = BKEYS[im];
+  const main = mc.b;
   if (ROCKY.has(main) && s > 0.75) out.lerp(_c2.copy(col('#6e665c')), sm((s - 0.75) / 0.45));
-  if (h < 2.6 && h >= 0.35 && main !== 'swamp' && main !== 'tundra' && main !== 'volcano') out.lerp(_c2.copy(col('#dcc894')), sm((2.6 - h) / 1.2));
+  if (h < 2.6 && h >= 0.35 && main !== 'swamp' && main !== 'tundra' && main !== 'volcano' && main !== 'lavafields') out.lerp(_c2.copy(col('#dcc894')), sm((2.6 - h) / 1.2));
   if (h < 0.35) { const t = sm(-h / 7), f = sm((0.35 - h) / 0.6); if (main === 'swamp') out.lerp(_c2.copy(col('#3a4424')).lerp(col('#1a2414'), t), f); else out.lerp(_c2.copy(col('#a89470')).lerp(col('#2a8a8a'), sm(-h / 2)).lerp(col('#0c2e4c'), t), f); }
   const n = 1 + vnoise(x * 0.15, z * 0.15) * 0.05; out.r *= n; out.g *= n; out.b *= n;
   return out;
 }
-
-// ---------- Terrain: detailed chunks stream in around you; one coarse mesh covers the far distance ----------
-const CH = 256, CSEG = 48, CR = 2;
-const chunks = new Map(), terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+// each boss gets a land of its kind at the right distance, spread around the island (a land is made if none fits)
+const TIER_R = { 1: [2500, 12000], 2: [12000, 24000], 4: [22000, 35000] };
+function placeBosses() {
+  const cells = [], n = Math.ceil(ISLAND / CELL) + 1;
+  for (let cj = -n; cj <= n; cj++) for (let ci = -n; ci <= n; ci++) { const c = cellAt(ci, cj); if (Math.hypot(c.x, c.z) < ISLAND * 0.8 && !(ci === 0 && cj === 0)) cells.push(c); }
+  const used = new Set();
+  BOSSES.forEach((B, i) => {
+    B.dmg = [0, 30, 48, 70, 85][B.tier];
+    if (B.bio === 'sky') { B.x = SKY.x; B.z = SKY.z; B.y0 = SKY.y; return; }
+    const ang = i * 2.39996 + 0.7, tx = Math.cos(ang), tz = Math.sin(ang);
+    if (B.bio === 'coast') { B.x = tx * ISLAND * 0.7; B.z = tz * ISLAND * 0.7; for (let r = ISLAND * 0.7; r < ISLAND * 1.05; r += 30) { const x = tx * r, z = tz * r; if (H(x, z) < -2.5) { B.x = x; B.z = z; break; } } return; }
+    const [r0, r1] = TIER_R[B.tier], score = (c) => { const r = Math.hypot(c.x, c.z); return (r < r0 ? r0 - r : r > r1 ? r - r1 : 0) * 3 - ((c.x * tx + c.z * tz) / (r || 1)) * 4000; };
+    let best = null, bs = 1e18;
+    for (const c of cells) if (c.b === B.bio && !used.has(c)) { const s = score(c); if (s < bs) { bs = s; best = c; } }
+    if (!best || bs > 6000) { best = null; bs = 1e18; for (const c of cells) if (!used.has(c)) { const s = score(c); if (s < bs) { bs = s; best = c; } } best.b = B.bio; }
+    used.add(best);
+    if (B.bio === 'volcano') { B.x = best.x; B.z = best.z - 54; return; }   // on the crater floor, by the lava lake
+    // stand on dry ground inside the boss's own land (swamp bosses may stand at the water's edge)
+    const thr = B.bio === 'swamp' ? 0.8 : 2.5, ok = (x, z) => H(x, z) > thr && region(x, z) === B.bio && (B.bio !== 'desert' || dist(x, z, best.x, best.z) > 300);
+    let px = best.x, pz = best.z;
+    for (let k = 1; k < 90 && !ok(px, pz); k++) { px = best.x + Math.cos(k * 2.4) * 55 * k; pz = best.z + Math.sin(k * 2.4) * 55 * k; }
+    B.x = px; B.z = pz; B.cell = best;
+  });
+}
+placeBosses();
+homeH = Math.max(14, H(0, 20)); templeH = Math.max(18, H(TEMPLE.x, TEMPLE.z));
+// ---------- Terrain: detailed chunks stream in around you, coarser ones out to the fog ----------
+const CH = 256, CSEG = 48, CR = 2, MCH = 1024, MSEG = 16, MR = 3;
+const chunks = new Map(), midChunks = new Map(), terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
 const nearBox = { value: new THREE.Vector4(1, -1, 1, -1) };
 const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
 farMat.onBeforeCompile = (sh) => {
@@ -335,31 +394,49 @@ function gridMesh(x0, z0, size, N, m, drop) {
     groundCol(x0 + ix * step, z0 + iy * step, h, Math.hypot(hx, hz), c); cl[k * 3] = c.r; cl[k * 3 + 1] = c.g; cl[k * 3 + 2] = c.b;
   }
   g3.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g3.computeBoundingSphere();
-  const mesh = new THREE.Mesh(g3, m); return { mesh, hs, W };
+  return { mesh: new THREE.Mesh(g3, m), hs, W };
 }
-let farTerrain = null, mapBg = null, water = null, lava = null;
+let mapBg = null, water = null;
+const MAPW = ISLAND * 2.2;
 // a tiling ripple normal map, made from layered waves
 function waterNormals() {
   const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), img = x.createImageData(N, N), hgt = (i, j) => { let v = 0; for (const [a, b, k] of [[1, 2, 1], [3, -1, 0.6], [-2, 3, 0.45], [5, 4, 0.3], [-6, 1, 0.25]]) v += Math.sin((i * a + j * b) * TAU / N + k * 7) * k; return v; };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const dx = hgt(i + 1, j) - hgt(i - 1, j), dz = hgt(i, j + 1) - hgt(i, j - 1), k = (j * N + i) * 4, l = Math.hypot(dx, dz, 2); img.data[k] = 128 + (-dx / l) * 127; img.data[k + 1] = 128 + (-dz / l) * 127; img.data[k + 2] = 128 + (2 / l) * 127; img.data[k + 3] = 255; }
   x.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(900, 900); t.anisotropy = 4; return t;
 }
-function buildFar() {
-  const S = ISLAND * 2.3, N = 256, r = gridMesh(-S / 2, -S / 2, S, N, farMat, 0.4); farTerrain = r.mesh; scene.add(farTerrain);
-  // the map picture comes from the same samples, with hill shading
-  mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = N + 1; const x = mapBg.getContext('2d'), img = x.createImageData(N + 1, N + 1), cl = farTerrain.geometry.attributes.color.array;
-  const lin = (v) => Math.round(255 * clamp(Math.pow(Math.max(0, v), 1 / 2.2), 0, 1));
-  for (let k = 0; k < (N + 1) * (N + 1); k++) {
-    const iy = Math.floor(k / (N + 1)), ix = k % (N + 1), g = (iy + 1) * r.W + ix + 1, h = r.hs[g], shade = clamp(1 + (r.hs[g - 1 - r.W] - h) * 0.012, 0.6, 1.4);
-    if (h < 0.05) { img.data[k * 4] = 42; img.data[k * 4 + 1] = 106; img.data[k * 4 + 2] = 152; }
-    else { img.data[k * 4] = lin(cl[k * 3] * shade); img.data[k * 4 + 1] = lin(cl[k * 3 + 1] * shade); img.data[k * 4 + 2] = lin(cl[k * 3 + 2] * shade); }
-    img.data[k * 4 + 3] = 255;
+const lin8 = (v) => Math.round(255 * clamp(Math.pow(Math.max(0, v), 1 / 2.2), 0, 1));
+// a picture of the whole island for the big map, with hill shading
+function buildMapBg() {
+  const N = 256, step = MAPW / N, hs = new Float32Array((N + 1) * (N + 1)), c = new THREE.Color();
+  mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = N; const x = mapBg.getContext('2d'), img = x.createImageData(N, N);
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) hs[j * (N + 1) + i] = H(-MAPW / 2 + i * step, -MAPW / 2 + j * step);
+  for (let j = 1; j <= N; j++) for (let i = 1; i <= N; i++) {
+    const h = hs[j * (N + 1) + i], k = ((j - 1) * N + (i - 1)) * 4, sh = clamp(1 + (hs[(j - 1) * (N + 1) + i - 1] - h) * 0.004, 0.6, 1.4);
+    if (h < 0.05) { img.data[k] = 34; img.data[k + 1] = 96; img.data[k + 2] = 146; } else { groundCol(-MAPW / 2 + i * step, -MAPW / 2 + j * step, h, 0, c); img.data[k] = lin8(c.r * sh); img.data[k + 1] = lin8(c.g * sh); img.data[k + 2] = lin8(c.b * sh); }
+    img.data[k + 3] = 255;
   }
   x.putImageData(img, 0, 0);
 }
-let curC = null;
+// the minimap: a sharper local picture, 4 km across, redrawn a few rows a frame as you travel
+const LM = { N: 160, S: 4000, cv: null, cx: 1e9, cz: 1e9, job: null };
+function updateLocalMap(px, pz, rows) {
+  if (!LM.job && Math.hypot(px - LM.cx, pz - LM.cz) > 900) { const cv2 = document.createElement('canvas'); cv2.width = cv2.height = LM.N; LM.job = { cx: Math.round(px / 250) * 250, cz: Math.round(pz / 250) * 250, cv: cv2, img: cv2.getContext('2d').createImageData(LM.N, LM.N), row: 0, prev: new Float32Array(LM.N) }; }
+  const J = LM.job; if (!J) return;
+  const N = LM.N, step = LM.S / N, c = new THREE.Color(), cur = new Float32Array(N);
+  for (let r = 0; r < rows && J.row < N; r++, J.row++) {
+    for (let i = 0; i < N; i++) {
+      const x = J.cx - LM.S / 2 + (i + 0.5) * step, z = J.cz - LM.S / 2 + (J.row + 0.5) * step, h = H(x, z), k = (J.row * N + i) * 4; cur[i] = h;
+      const ref = J.row && i ? J.prev[i - 1] : h, sh = clamp(1 + (ref - h) * 0.03, 0.6, 1.4);
+      if (h < 0.05) { const d = clamp(-h / 8, 0, 1); img8(J.img, k, 42 - d * 14, 110 - d * 30, 160 - d * 30); } else { groundCol(x, z, h, Math.abs(ref - h) / step, c); img8(J.img, k, lin8(c.r * sh), lin8(c.g * sh), lin8(c.b * sh)); }
+    }
+    J.prev.set(cur);
+  }
+  if (J.row >= N) { J.cv.getContext('2d').putImageData(J.img, 0, 0); LM.cv = J.cv; LM.cx = J.cx; LM.cz = J.cz; LM.job = null; }
+}
+function img8(img, k, r, g, b) { img.data[k] = r; img.data[k + 1] = g; img.data[k + 2] = b; img.data[k + 3] = 255; }
 const ckey = (i, j) => i + ',' + j;
-// keep the chunks around (px, pz) built; build at most `budget` new ones this frame
+// keep the detailed chunks around (px, pz) built; build at most `budget` new ones this frame
+let curC = null, treesDirty = true;
 function updateTerrain(px, pz, budget) {
   const ci = Math.floor(px / CH), cj = Math.floor(pz / CH);
   if (!curC || curC.ci !== ci || curC.cj !== cj) curC = { ci, cj, done: false };
@@ -375,7 +452,21 @@ function updateTerrain(px, pz, budget) {
   nearBox.value.set((ci - CR) * CH + 3, (ci + CR + 1) * CH - 3, (cj - CR) * CH + 3, (cj + CR + 1) * CH - 3);
   curC.done = true; treesDirty = true;
 }
-
+// the coarse ring: 1 km chunks out to about 3.5 km, under the fog
+let midC = null;
+function updateMid(px, pz, budget) {
+  const ci = Math.floor(px / MCH), cj = Math.floor(pz / MCH);
+  if (midC && midC.ci === ci && midC.cj === cj && midC.done) return;
+  midC = { ci, cj, done: false }; let missing = 0;
+  for (let ring = 0; ring <= MR; ring++) for (let dj = -ring; dj <= ring; dj++) for (let di = -ring; di <= ring; di++) {
+    if (Math.max(Math.abs(di), Math.abs(dj)) !== ring) continue;
+    const k = ckey(ci + di, cj + dj); if (midChunks.has(k)) continue;
+    if (budget > 0) { budget--; const m = gridMesh((ci + di) * MCH, (cj + dj) * MCH, MCH, MSEG, farMat, 0.4).mesh; scene.add(m); midChunks.set(k, m); } else missing++;
+  }
+  if (missing) return;
+  for (const [k, m] of midChunks) { const [i, j] = k.split(',').map(Number); if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) > MR + 1) { scene.remove(m); m.geometry.dispose(); midChunks.delete(k); } }
+  midC.done = true;
+}
 // ---------- Trees, rocks, crystals and mushrooms: placed per chunk, drawn as instances ----------
 function tr(g, x, y, z, rx, ry, rz) { if (rx || ry || rz) g.rotateX(rx || 0), g.rotateY(ry || 0), g.rotateZ(rz || 0); g.translate(x, y, z); return g; }
 const scl = (g, sx, sy, sz) => { g.scale(sx, sy, sz); return g; };
@@ -408,6 +499,13 @@ const TREE_GEO = {
   pillar: () => mergeGeos([tr(new THREE.BoxGeometry(2.6, 0.8, 2.6), 0, 0.4, 0), tr(Cy(0.85, 0.95, 6, 12), 0, 3.8, 0), tr(Cy(0.85, 0.85, 1.4, 12), 2.2, 0.75, 0.4, 0, 0.4, Math.PI / 2)], ['#9a9a88', '#aaa898', '#9a9a88']),
   bush: () => mergeGeos([tr(Sp(0.9, 10, 7), 0, 0.6, 0), tr(Sp(0.7, 10, 7), 0.7, 0.5, 0.2), tr(Sp(0.65, 10, 7), -0.6, 0.45, -0.3)], ['#4a8a34', '#3e7a2e', '#56963a']),
 };
+Object.assign(TREE_GEO, {
+  acacia: () => mergeGeos([tr(Cy(0.22, 0.36, 7), 0.3, 3.5, 0, 0, 0, -0.1), tr(scl(Sp(3.6, 14, 8), 1, 0.26, 1), 0.7, 7.2, 0), tr(scl(Sp(2.2, 12, 8), 1, 0.3, 1), -1.5, 6.6, 0.7)], ['#6a4a30', '#7a9a3a', '#6a8a32']),
+  baobab: () => mergeGeos([tr(Cy(1.1, 1.7, 7, 10), 0, 3.5, 0), tr(Cy(0.2, 0.35, 2.4), 0.9, 7.6, 0, 0, 0, -0.7), tr(Cy(0.2, 0.35, 2.4), -0.9, 7.6, 0.3, 0, 0, 0.7), tr(scl(Sp(1.8), 1, 0.45, 1), 0, 8.4, 0)], ['#8a7a6a', '#7a6a5a', '#7a6a5a', '#5a7a32']),
+  silverbirch: () => mergeGeos([tr(Cy(0.18, 0.28, 8), 0, 4, 0), tr(scl(Sp(1.6), 1, 1.6, 1), 0, 8, 0), tr(scl(Sp(1.2), 1, 1.4, 1), 0.7, 6.8, 0.3)], ['#e8eef0', '#b8e8ff', '#a8d8f8']),
+  ribs: () => { const l = [tr(Cy(0.25, 0.3, 7, 8), 0, 0.3, 0, Math.PI / 2, 0, 0)], c = ['#d8d0c0']; for (let k = 0; k < 5; k++) { l.push(tr(new THREE.TorusGeometry(2.8 - Math.abs(k - 2) * 0.35, 0.22, 6, 14, Math.PI), 0, 0, k * 1.4 - 2.8)); c.push('#e0d8c8'); } return mergeGeos(l, c); },
+  obsidian: () => mergeGeos([tr(scl(Co(1.4, 9, 5), 1, 1, 0.8), 0, 4.5, 0), tr(scl(Co(0.8, 5, 5), 1, 1, 0.8), 1.2, 2.5, 0.4, 0, 0, -0.3)], ['#1a1420', '#2a2030']),
+});
 // what grows in each land: [kind, chance per spot]
 const FLORA = {
   meadow: [['round', 0.022], ['pine', 0.01], ['bush', 0.04], ['rock', 0.004]],
@@ -417,19 +515,23 @@ const FLORA = {
   autumn: [['autumnA', 0.2], ['autumnB', 0.17], ['pine', 0.03], ['bush', 0.04]],
   blossom: [['blossom', 0.15], ['round', 0.015], ['bush', 0.03]],
   canyon: [['hoodoo', 0.014], ['rock', 0.02], ['cactus', 0.01], ['dead', 0.008]],
+  savanna: [['acacia', 0.03], ['baobab', 0.004], ['bush', 0.03], ['rock', 0.004]],
+  highlands: [['round', 0.02], ['pine', 0.03], ['rock', 0.03], ['bush', 0.04]],
+  silverwood: [['silverbirch', 0.3], ['bush', 0.03], ['rock', 0.01]],
+  desert: [['cactus', 0.022], ['rock', 0.006], ['palm', 0.25]],
+  jungle: [['jungle', 0.32], ['palm', 0.06], ['bush', 0.14]],
+  mushroom: [['shroomR', 0.06], ['shroomB', 0.07], ['bush', 0.02]],
+  crystal: [['crystal', 0.07], ['rock', 0.04]],
   peaks: [['snowpine', 0.3], ['rock', 0.03]],
   tundra: [['snowpine', 0.05], ['icespike', 0.03], ['rock', 0.01]],
-  mushroom: [['shroomR', 0.06], ['shroomB', 0.07], ['bush', 0.02]],
-  jungle: [['jungle', 0.32], ['palm', 0.06], ['bush', 0.14]],
   volcano: [['rock', 0.04], ['dead', 0.01]],
-  desert: [['cactus', 0.022], ['rock', 0.006], ['palm', 0.25]],
-  crystal: [['crystal', 0.07], ['rock', 0.04]],
+  lavafields: [['obsidian', 0.03], ['rock', 0.04], ['dead', 0.01]],
+  ashlands: [['dead', 0.05], ['ribs', 0.003], ['rock', 0.04], ['obsidian', 0.01]],
 };
-const FLORAL = BKEYS.map((k) => FLORA[k]);
 // far away, trees are drawn as one cone or ball in their colour
-const LO = { pine: ['cone', 2.2, 8.2, '#2e5a34'], snowpine: ['cone', 2.2, 8.2, '#c8d8e0'], round: ['ball', 2.6, 2.4, '#4a8a3a'], autumnA: ['ball', 2.6, 2.4, '#d8702a'], autumnB: ['ball', 2.6, 2.4, '#c03a2a'], blossom: ['ball', 2.6, 2.4, '#f2a8c8'], swamptree: ['ball', 2.6, 2, '#3a5a2a'], jungle: ['ball', 3.6, 6.4, '#1e6a2a'], palm: ['ball', 2.2, 4, '#3a8a2e'], cactus: ['cone', 0.6, 6, '#4a8a3a'], shroomR: ['ball', 3, 3.2, '#c8322a'], shroomB: ['ball', 2.6, 3.6, '#3ac8d8'], crystal: ['cone', 1, 5, '#b88aff'], icespike: ['cone', 1, 7, '#bfe6ff'], hoodoo: ['cone', 2, 11, '#c06a3a'] };
-const TREE_IM = {}, TSCALE = { rock: 1.3, hoodoo: 1.2, crystal: 1.3, shroomR: 1.2, shroomB: 1.2, jungle: 1.1 };
-let loCone = null, loBall = null, treesDirty = true;
+const LO = { pine: ['cone', 2.2, 8.2, '#2e5a34'], snowpine: ['cone', 2.2, 8.2, '#c8d8e0'], round: ['ball', 2.6, 2.4, '#4a8a3a'], autumnA: ['ball', 2.6, 2.4, '#d8702a'], autumnB: ['ball', 2.6, 2.4, '#c03a2a'], blossom: ['ball', 2.6, 2.4, '#f2a8c8'], swamptree: ['ball', 2.6, 2, '#3a5a2a'], jungle: ['ball', 3.6, 6.4, '#1e6a2a'], palm: ['ball', 2.2, 4, '#3a8a2e'], cactus: ['cone', 0.6, 6, '#4a8a3a'], shroomR: ['ball', 3, 3.2, '#c8322a'], shroomB: ['ball', 2.6, 3.6, '#3ac8d8'], crystal: ['cone', 1, 5, '#b88aff'], icespike: ['cone', 1, 7, '#bfe6ff'], hoodoo: ['cone', 2, 11, '#c06a3a'], acacia: ['ball', 3.6, 2.2, '#7a9a3a'], baobab: ['ball', 2.4, 4, '#5a7a32'], silverbirch: ['cone', 1.6, 9, '#b8e8ff'], obsidian: ['cone', 1.4, 9, '#1a1420'] };
+const TREE_IM = {}, TSCALE = { rock: 1.3, hoodoo: 1.2, crystal: 1.3, shroomR: 1.2, shroomB: 1.2, jungle: 1.1, ribs: 1.4, baobab: 1.3 };
+let loCone = null, loBall = null;
 const treeCache = new Map(), dm = new THREE.Object3D();
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function chunkTrees(ci, cj) {
@@ -439,26 +541,27 @@ function chunkTrees(ci, cj) {
     const x = ci * CH + R() * CH, z = cj * CH + R() * CH, pick0 = R(), r0 = R(), s = 0.75 + R() * 0.6, rot = R() * TAU;
     if (Math.hypot(x, z) > ISLAND * 0.98) continue;
     biomeWeights(x, z);
-    let pick = pick0 * bwSum, bi = 0; for (; bi < NB - 1; bi++) { pick -= BW[bi]; if (pick <= 0) break; }
-    let r = r0, kind = null; for (const [kd, p] of FLORAL[bi]) { if (r < p) { kind = kd; break; } r -= p; }
+    let pick = pick0 * bwSum, q = 0; for (; q < NBW - 1; q++) { pick -= BWw[q]; if (pick <= 0) break; }
+    const cell = BWc[q], land = cell.b;
+    let r = r0, kind = null; for (const [kd, p] of FLORA[land]) { if (r < p) { kind = kd; break; } r -= p; }
     if (!kind) continue;
-    const land = BKEYS[bi];
-    if (kind === 'palm' && land === 'desert' && dist(x, z, DS[0], DS[1]) > 320) continue;
-    if (land === 'volcano' && dist(x, z, VS[0], VS[1]) < 240) continue;
+    if (kind === 'palm' && land === 'desert' && dist(x, z, cell.x, cell.z) > 320) continue;
+    if (land === 'volcano' && dist(x, z, cell.x, cell.z) < 240) continue;
     if (Math.hypot(x, z - 20) < 26 || Math.hypot(x - TEMPLE.x, z - TEMPLE.z) < 120) continue;
     const h = H(x, z); if (h < (land === 'swamp' ? 0.35 : 1.2)) continue;
     if (land === 'peaks' && h > 140 && kind !== 'rock') continue;
     if (Math.abs(H(x + 2.5, z) - h) / 2.5 > 0.8 && kind !== 'rock') continue;
     out.push({ k: kind, x, y: h, z, s, r: rot });
   }
-  treeCache.set(key, out); return out;
+  treeCache.set(key, out); if (treeCache.size > 400) { const first = treeCache.keys().next().value; treeCache.delete(first); }
+  return out;
 }
 function initTrees() {
   const vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-  const glow = (h) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: col(h), emissiveIntensity: 0.55 });
+  const glow = (h, k) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: col(h), emissiveIntensity: k || 0.55 });
   for (const k in TREE_GEO) {
-    const cap = ['pine', 'snowpine', 'jungle', 'bush', 'round', 'autumnA', 'autumnB', 'blossom'].includes(k) ? 6000 : 2500;
-    const m = k === 'crystal' ? glow('#7a4ad8') : k === 'shroomB' ? glow('#1a9aa8') : k === 'icespike' ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0.1, emissive: col('#5aa8e0'), emissiveIntensity: 0.25 }) : vc;
+    const cap = ['pine', 'snowpine', 'jungle', 'bush', 'round', 'autumnA', 'autumnB', 'blossom', 'silverbirch'].includes(k) ? 6000 : 2500;
+    const m = k === 'crystal' ? glow('#7a4ad8') : k === 'shroomB' ? glow('#1a9aa8') : k === 'silverbirch' ? glow('#3a8ab8', 0.4) : k === 'icespike' ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0.1, emissive: col('#5aa8e0'), emissiveIntensity: 0.25 }) : k === 'obsidian' ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.4 }) : vc;
     const im = new THREE.InstancedMesh(geo('t_' + k, TREE_GEO[k]), m, cap); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.count = 0; scene.add(im); TREE_IM[k] = { mesh: im, cap };
   }
   const lo = (g3) => { const im = new THREE.InstancedMesh(g3, new THREE.MeshStandardMaterial({ roughness: 0.9 }), 24000); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(24000 * 3), 3); im.frustumCulled = false; im.count = 0; scene.add(im); return im; };
@@ -485,32 +588,45 @@ function updateTrees(px, pz, budget) {
   loCone.count = Math.min(nc, 24000); loBall.count = Math.min(nb, 24000);
   for (const m of [loCone, loBall]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
 }
-function updateWorld(px, pz, all) { updateTerrain(px, pz, all ? 99 : 1); updateTrees(px, pz, all ? 999 : 2); moveWater(); }
+function updateWorld(px, pz, all) { updateTerrain(px, pz, all ? 99 : 1); updateMid(px, pz, all ? 99 : 2); updateTrees(px, pz, all ? 999 : 2); updateLandmarks(px, pz, all); updateLocalMap(px, pz, all ? 999 : 8); moveWater(); }
 // the water plane follows the camera in whole ripple tiles, so the ripples never slide; they drift slowly
 function moveWater() { if (!water) return; const tile = 16000 / 900; water.position.set(Math.round(camera.position.x / tile) * tile, 0, Math.round(camera.position.z / tile) * tile); water.material.normalMap.offset.set((time * 0.012) % 1, (time * 0.008) % 1); }
 
-// ---------- Landmarks ----------
+// ---------- Landmarks: each land's centrepiece is built as you come near and cleared when you leave ----------
+const lmarks = new Map(); let lmT = 0;
+function cellLandmark(c) {
+  const g3 = new THREE.Group(), at = (dx, dz) => [c.x + dx, H(c.x + dx, c.z + dz), c.z + dz], R = rng(c.ci * 911 + c.cj * 3571 + 7);
+  const add = (geom, m, dx, dz, y, sx, sy, sz, ry) => { const [x, h, z] = at(dx, dz); const o = part(geom, m, x, h + y, z, sx, sy, sz, g3); if (ry) o.rotation.y = ry; return o; };
+  const big = (k, s, dx, dz, m) => { const [x, h, z] = at(dx, dz), o = new THREE.Mesh(geo('t_' + k, TREE_GEO[k]), m || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })); o.position.set(x, h, z); o.scale.setScalar(s); o.rotation.y = R() * TAU; o.castShadow = true; g3.add(o); return o; };
+  switch (c.b) {
+    case 'volcano': { const h = H(c.x, c.z) + 1.2; part(geo('lavaDisc', () => new THREE.CircleGeometry(1, 48)), mat('#ff5a1f', { emissive: col('#ff4a12'), emissiveIntensity: 1.6, roughness: 0.5 }), c.x, h, c.z, 46, 46, 1, g3, true).rotation.x = -Math.PI / 2; const lg = halo('#ff6a2b', 200, 0.32); lg.position.set(c.x, h + 50, c.z); g3.add(lg); break; }
+    case 'desert': for (const [ox, oz, s] of [[-320, -260, 60], [-200, -380, 38]]) { const py = add(geo('pyr', () => new THREE.ConeGeometry(1, 1, 4)), mat('#d8b47a', { roughness: 0.9, flatShading: true }), ox, oz, s * 0.45, s, s * 0.95, s); py.rotation.y = Math.PI / 4; } break;
+    case 'jungle': for (let i = 0; i < 6; i++) add(BOX, mat(i === 5 ? '#6a8a5a' : '#8a8a72', { roughness: 0.95 }), 260, -200, i * 5 + 2.5, 60 - i * 9, 5, 60 - i * 9); break;
+    case 'crystal': { add(geo('octa', () => new THREE.OctahedronGeometry(1, 0)), mat('#b88aff', { emissive: col('#7a3ad8'), emissiveIntensity: 0.8, roughness: 0.15, metalness: 0.1 }), -220, 120, 34, 14, 44, 14).rotation.z = 0.15; const [x, h, z] = at(-220, 120), hg = halo('#c08aff', 90, 0.45); hg.position.set(x, h + 40, z); g3.add(hg); break; }
+    case 'canyon': add(geo('arch', () => new THREE.TorusGeometry(34, 7, 10, 30, Math.PI)), mat('#c06a3a', { roughness: 0.95 }), -200, 200, -4, 1, 1, 1.6, 0.6); break;
+    case 'mushroom': for (const [ox, oz, s] of [[-200, 160, 5], [140, -220, 4], [260, 260, 4.6]]) big('shroomR', s, ox, oz); break;
+    case 'blossom': big('blossom', 7, -180, -120); break;
+    case 'savanna': big('baobab', 5, 150, -160); break;
+    case 'ashlands': big('ribs', 9, 120, 140, mat('#e0d8c8', { roughness: 0.6 })); break;
+    case 'lavafields': for (let i = 0; i < 7; i++) big('obsidian', 4 + R() * 3, -150 + R() * 300, -150 + R() * 300, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.4 })); break;
+    case 'ruins': for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU, ph = 8 + ((i * 7) % 5) * 2.4; add(CYL, mat('#9a9a88'), Math.cos(a) * 52, Math.sin(a) * 52, ph / 2, 1.6, ph, 1.6); if (i % 3 === 0) add(BOX, mat('#8a8a78'), Math.cos(a) * 60, Math.sin(a) * 60, 1.5, 9, 3, 2, -a); } break;
+    case 'silverwood': for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; add(BOX, mat('#cfe0ee', { emissive: col('#6ab8ff'), emissiveIntensity: 0.45, roughness: 0.3 }), Math.cos(a) * 24 + 90, Math.sin(a) * 24 - 60, 3.5, 2.2, 7, 1.2, -a); } { const [x, h, z] = at(90, -60), hg = halo('#9ad8ff', 40, 0.35); hg.position.set(x, h + 5, z); g3.add(hg); } break;
+    case 'highlands': for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; add(BOX, mat('#8a8478', { roughness: 0.95 }), Math.cos(a) * 18 - 140, Math.sin(a) * 18 + 90, 4, 2.4, 8 + (i % 3) * 2, 1.6, -a); } break;
+  }
+  return g3;
+}
+function updateLandmarks(px, pz, all) {
+  lmT -= 1; if (lmT > 0 && !all) return; lmT = 20;
+  const ci = Math.round(px / CELL), cj = Math.round(pz / CELL); let built = 0;
+  for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+    const c = cellAt(ci + di, cj + dj), k = ckey(c.ci, c.cj), d = Math.hypot(c.x - px, c.z - pz);
+    if (d < 7500 && !lmarks.has(k) && Math.hypot(c.x, c.z) < ISLAND * 0.95 && (all || built < 1)) { const g3 = cellLandmark(c); scene.add(g3); lmarks.set(k, g3); built++; }
+  }
+  for (const [k, g3] of lmarks) { const [i, j] = k.split(',').map(Number), c = cellAt(i, j); if (Math.hypot(c.x - px, c.z - pz) > 10000) { scene.remove(g3); lmarks.delete(k); } }
+}
 function buildIsland() {
-  buildFar(); initTrees();
+  buildMapBg(); initTrees();
   water = part(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: col('#1c5f86'), roughness: 0.3, metalness: 0, transparent: true, opacity: 0.8, normalMap: waterNormals(), normalScale: new THREE.Vector2(0.35, 0.35) }), 0, 0, 0, 16000, 16000, 1, scene, true); water.rotation.x = -Math.PI / 2; water.receiveShadow = true;
-  // the volcano's lava lake
-  const lh = H(VS[0], VS[1]) + 1.2;
-  lava = part(geo('lavaDisc', () => new THREE.CircleGeometry(1, 48)), mat('#ff5a1f', { emissive: col('#ff4a12'), emissiveIntensity: 1.6, roughness: 0.5 }), VS[0], lh, VS[1], 46, 46, 1, scene, true); lava.rotation.x = -Math.PI / 2;
-  const lg = halo('#ff6a2b', 260, 0.55); lg.position.set(VS[0], lh + 40, VS[1]); scene.add(lg);
-  const L = new THREE.PointLight(0xff6a2b, 3, 700, 2); L.position.set(VS[0], lh + 30, VS[1]); scene.add(L);
-  // ruins: a ring of tall broken pillars and fallen walls around the Shade King's court
-  const [rx, rz] = BIOMES.ruins.at;
-  for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU, x = rx + Math.cos(a) * 52, z = rz + Math.sin(a) * 52, h = H(x, z), ph = 8 + ((i * 7) % 5) * 2.4; part(CYL, mat('#9a9a88'), x, h + ph / 2, z, 1.6, ph, 1.6, scene); if (i % 3 === 0) part(BOX, mat('#8a8a78'), x + Math.cos(a) * 8, h + 1.5, z + Math.sin(a) * 8, 9, 3, 2, scene).rotation.y = -a; }
-  // desert pyramids
-  for (const [ox, oz, s] of [[-320, -260, 60], [-200, -380, 38]]) { const x = DS[0] + ox, z = DS[1] + oz; const py = part(geo('pyr', () => new THREE.ConeGeometry(1, 1, 4)), mat('#d8b47a', { roughness: 0.9, flatShading: true }), x, H(x, z) + s * 0.45, z, s, s * 0.95, s, scene); py.rotation.y = Math.PI / 4; }
-  // a stepped temple in the jungle
-  { const [jx, jz] = BIOMES.jungle.at, x = jx + 260, z = jz - 200, h = H(x, z); for (let i = 0; i < 6; i++) part(BOX, mat(i === 5 ? '#6a8a5a' : '#8a8a72', { roughness: 0.95 }), x, h + i * 5 + 2.5, z, 60 - i * 9, 5, 60 - i * 9, scene); }
-  // a giant crystal and a natural stone arch
-  { const [cx, cz] = BIOMES.crystal.at, x = cx - 220, z = cz + 120, h = H(x, z); part(geo('octa', () => new THREE.OctahedronGeometry(1, 0)), mat('#b88aff', { emissive: col('#7a3ad8'), emissiveIntensity: 0.8, roughness: 0.15, metalness: 0.1 }), x, h + 34, z, 14, 44, 14, scene).rotation.z = 0.15; const hg = halo('#c08aff', 90, 0.45); hg.position.set(x, h + 40, z); scene.add(hg); }
-  { const [ax, az] = BIOMES.canyon.at, x = ax - 200, z = az + 200, h = H(x, z); const arch = part(geo('arch', () => new THREE.TorusGeometry(34, 7, 10, 30, Math.PI)), mat('#c06a3a', { roughness: 0.95 }), x, h - 4, z, 1, 1, 1.6, scene); arch.rotation.y = 0.6; }
-  // giant mushrooms and a great blossom tree
-  for (const [ox, oz, s] of [[-200, 160, 5], [140, -220, 4], [260, 260, 4.6]]) { const [mx, mz] = BIOMES.mushroom.at, x = mx + ox, z = mz + oz, g3 = new THREE.Mesh(geo('t_shroomR', TREE_GEO.shroomR), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); g3.position.set(x, H(x, z), z); g3.scale.setScalar(s); g3.castShadow = true; scene.add(g3); }
-  { const [bx, bz] = BIOMES.blossom.at, x = bx - 180, z = bz - 120, g3 = new THREE.Mesh(geo('t_blossom', TREE_GEO.blossom), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); g3.position.set(x, H(x, z), z); g3.scale.setScalar(7); g3.castShadow = true; scene.add(g3); }
   // the sky island: a floating rock with a glowing rift, home of the Void Dragon
   { const g3 = new THREE.Group(); g3.position.set(SKY.x, SKY.y, SKY.z); scene.add(g3);
     const under = new THREE.ConeGeometry(SKY.r, 170, 28, 8); under.rotateX(Math.PI); under.translate(0, -85 - 4, 0); const p = under.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < -6) { p.setX(i, p.getX(i) * (0.85 + hash2(i, 3) * 0.3)); p.setZ(i, p.getZ(i) * (0.85 + hash2(i, 7) * 0.3)); } } under.computeVertexNormals();
@@ -870,14 +986,14 @@ function makeHero(el) {
   return { g: g3, body, armR, armL, sword, blade, bladeGlow, head };
 }
 // the five-tailed wolf
-function makeWolf() {
-  const g3 = new THREE.Group(), fur = mat('#e8ecf2', { roughness: 0.85 }), dark = mat('#5a6478', { roughness: 0.8 }), W = { g: g3, legs: [], tails: [] };
+function makeWolf(o) {
+  o = o || {}; const g3 = new THREE.Group(), fur = mat(o.fur || '#e8ecf2', { roughness: 0.85 }), dark = mat(o.dark || '#5a6478', { roughness: 0.8 }), gl = o.glow || '#7fd0ff', nT = o.tails || 5, W = { g: g3, legs: [], tails: [] };
   part(SPH, fur, 0, 0.62, 0, 0.3, 0.28, 0.62, g3); part(SPH, fur, 0, 0.74, 0.46, 0.27, 0.3, 0.3, g3);
   const head = new THREE.Group(); head.position.set(0, 0.92, 0.72); g3.add(head); W.head = head;
   part(SPH, fur, 0, 0, 0, 0.2, 0.19, 0.22, head); part(CONE, fur, 0, -0.04, 0.26, 0.1, 0.3, 0.1, head).rotation.x = Math.PI / 2; part(SPH, mat('#1a1410'), 0, -0.04, 0.42, 0.04, 0.035, 0.04, head, true);
-  for (const s of [-1, 1]) { part(CONE, fur, s * 0.11, 0.2, -0.03, 0.06, 0.18, 0.05, head, true); part(SPH, emi('#7fd0ff', 2), s * 0.08, 0.05, 0.17, 0.03, 0.03, 0.02, head, true); }
+  for (const s of [-1, 1]) { part(CONE, fur, s * 0.11, 0.2, -0.03, 0.06, 0.18, 0.05, head, true); part(SPH, emi(gl, 2), s * 0.08, 0.05, 0.17, 0.03, 0.03, 0.02, head, true); }
   for (const [x, z] of [[-0.15, 0.4], [0.15, 0.4], [-0.15, -0.4], [0.15, -0.4]]) { const l = new THREE.Group(); l.position.set(x, 0.5, z); g3.add(l); part(CYL, fur, 0, -0.2, 0, 0.06, 0.42, 0.06, l); part(SPH, dark, 0, -0.43, 0.04, 0.07, 0.04, 0.09, l, true); W.legs.push(l); }
-  for (let i = 0; i < 5; i++) { const t = new THREE.Group(); t.position.set(0, 0.72, -0.55); t.rotation.set(-0.9, (i - 2) * 0.32, 0); g3.add(t); part(SPH, fur, 0, 0.32, 0, 0.09, 0.36, 0.09, t); const tip = part(SPH, emi('#7fd0ff', 1.6), 0, 0.68, 0, 0.07, 0.12, 0.07, t, true); W.tails.push({ t, tip }); }
+  for (let i = 0; i < nT; i++) { const t = new THREE.Group(); t.position.set(0, 0.72, -0.55); t.rotation.set(-0.9, (i - (nT - 1) / 2) * 1.3 / nT, 0); g3.add(t); part(SPH, fur, 0, 0.32, 0, 0.09, 0.36, 0.09, t); const tip = part(SPH, emi(gl, 1.6), 0, 0.68, 0, 0.07, 0.12, 0.07, t, true); W.tails.push({ t, tip }); }
   return W;
 }
 function makeAnimal(kind) {
@@ -899,8 +1015,13 @@ const BOSS_DRAGONS = {
   hydra: ['classic', 'frost', { c: '#4e3290', b: '#c8b8f0', a: '#eadcff', fx: '#c08aff' }, 3.2, false, 'frost', '#e0b0ff'],
   rex: ['wyvern', 'poison', { c: '#355f26', b: '#c8b878', a: '#b8e050', fx: '#7ac84a' }, 3.4, true, 'earth', '#ffcf3a'],
   void: ['classic', 'dark', { c: '#120a1c', b: '#3a1a6a', a: '#c48aff', fx: '#8a3aff' }, 4.4, false, 'dark', '#ff3aff'],
+  leviathan: ['lung', 'frost', { c: '#1e5a7a', b: '#8ad8e0', a: '#d8f8ff', fx: '#5ae0ff' }, 5.4, false, 'wind', '#9af0ff'],
+  skyserpent: ['amphiptere', 'wind', { c: '#e8f4f0', b: '#bff0e8', a: '#7ae8d8', fx: '#9afff0' }, 3.6, false, 'wind', '#e0ffff'],
+  bonedragon: ['classic', 'dark', { c: '#d8d0c0', b: '#a8a090', a: '#3a3530', fx: '#7aff9a' }, 3.8, false, 'dark', '#7aff9a'],
+  twinqueen: ['twin', 'poison', { c: '#4a2a6a', b: '#9ad850', a: '#c8f05a', fx: '#9ef04a' }, 3.4, false, 'poison', '#c8f05a'],
+  sunwyvern: ['wyvern', 'light', { c: '#d8a830', b: '#fff0b0', a: '#ffffff', fx: '#ffe070' }, 3.2, false, 'light', '#ffffff'],
 };
-const BOSS_R = { drake: 2.4, wyrm: 2.2, sandwyrm: 2.6, hydra: 2.4, rex: 2.2, void: 3.2, spider: 3, wraith: 1.8, golem: 2.6, titan: 2.6, roc: 2.4, phoenix: 2.2, shroom: 2.6, treant: 2.2 };
+const BOSS_R = { leviathan: 3.4, skyserpent: 2.2, bonedragon: 2.6, twinqueen: 2.4, sunwyvern: 2.2, magma: 2.6, scorpion: 3, moonwolf: 3, drake: 2.4, wyrm: 2.2, sandwyrm: 2.6, hydra: 2.4, rex: 2.2, void: 3.2, spider: 3, wraith: 1.8, golem: 2.6, titan: 2.6, roc: 2.4, phoenix: 2.2, shroom: 2.6, treant: 2.2 };
 function addHydraHeads(Dd, E) {
   Dd.extraHeads = [];
   for (const s of [-1, 1]) {
@@ -973,6 +1094,27 @@ function makeGolem(B, M, body, ice) {
   part(geo('ico', () => new THREE.IcosahedronGeometry(1, 0)), eye, 0, 3.3, 1.45, 0.5, 0.5, 0.3, body, true);
   if (ice) { const cr = mat('#e8fbff', { emissive: col('#7ad8ff'), emissiveIntensity: 0.9, roughness: 0.05, transparent: true, opacity: 0.85 }); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI - Math.PI / 2, c = part(geo('octa', () => new THREE.OctahedronGeometry(1, 0)), cr, Math.sin(a) * 2, 4.6 + Math.cos(a) * 0.6, -0.6 - (i % 2) * 0.4, 0.3, 1.2 + (i % 3) * 0.4, 0.3, body, true); c.rotation.z = -a * 0.6; } for (let i = 0; i < 5; i++) part(CONE, cr, (i - 2) * 0.3, 6.3, 0.3, 0.12, 0.7 - Math.abs(i - 2) * 0.12, 0.12, body, true); const hg = halo('#bff6ff', 10, 0.25); hg.position.y = 4; body.add(hg); }
 }
+// the Magma Colossus: a basalt giant with lava glowing through its cracks
+function makeMagma(B, M, body) {
+  const rock = mat('#2a1e1a', { flatShading: true, roughness: 0.95, emissive: col('#ff4a10'), emissiveIntensity: 0.12 }), lava = mat('#ff7a2a', { emissive: col('#ff5a10'), emissiveIntensity: 2.2 }), dod = geo('dod', () => new THREE.DodecahedronGeometry(1, 0));
+  part(dod, rock, 0, 3.4, 0, 2.2, 2, 1.7, body); part(dod, rock, 0, 5.7, 0.4, 1, 0.9, 1, body);
+  for (const s of [-1, 1]) { part(dod, rock, s * 2.4, 4.4, 0, 1, 1, 1, body); const arm = new THREE.Group(); arm.position.set(s * 2.7, 4, 0); body.add(arm); part(dod, rock, 0, -1.3, 0, 0.8, 1.1, 0.8, arm); part(dod, lava, 0, -2.6, 0.3, 0.75, 0.7, 0.75, arm); M.legs.push(arm); part(dod, rock, s * 1, 1.1, 0, 0.9, 1.2, 0.9, body); part(BOX, lava, s * 0.38, 5.8, 1.25, 0.32, 0.16, 0.1, body, true); }
+  for (let i = 0; i < 14; i++) { const a = i * 2.4, y = 2 + (i % 5) * 0.8; const cr = part(BOX, lava, Math.cos(a) * 1.9, y, Math.sin(a) * 1.4, 0.12, 0.9 + (i % 3) * 0.4, 0.12, body, true); cr.rotation.set(R0(i) * 0.6, a, R0(i + 3) * 0.8); }
+  for (let i = 0; i < 5; i++) part(CONE, rock, (i - 2) * 0.5, 6.4, -0.2, 0.25, 1.2 - Math.abs(i - 2) * 0.2, 0.25, body, true);
+  const hg = halo('#ff6a1a', 14, 0.35); hg.position.y = 3.6; body.add(hg);
+}
+const R0 = (i) => Math.sin(i * 12.9898) * 0.5;
+// the Scorpion King: eight legs, crushing pincers and a tail curled over its back
+function makeScorpion(B, M, body) {
+  const m = mat(B.col, { roughness: 0.35, metalness: 0.3 }), a = mat('#6a4420', { roughness: 0.4, metalness: 0.3 }), sting = mat(B.acc, { emissive: col(B.acc), emissiveIntensity: 1.6 }), eye = emi(B.acc, 3);
+  for (let i = 0; i < 4; i++) part(SPH, m, 0, 1.4, 0.9 - i * 0.9, 1.25 - i * 0.12, 0.6, 0.6, body);
+  for (let i = 0; i < 4; i++) part(SPH, eye, (i % 2 ? 1 : -1) * (0.25 + (i > 1 ? 0.25 : 0)), 1.85, 1.35, 0.1, 0.1, 0.1, body, true);
+  for (let i = 0; i < 8; i++) { const sd = i < 4 ? -1 : 1, k = i % 4, l = new THREE.Group(); l.position.set(sd * 0.9, 1.3, 0.6 - k * 0.7); body.add(l); const up = part(CYL, a, sd * 0.8, 0.4, 0, 0.11, 1.7, 0.11, l); up.rotation.z = sd * -1; const dn = part(CYL, a, sd * 1.8, -0.5, 0, 0.09, 1.9, 0.09, l); dn.rotation.z = sd * 0.35; M.legs.push(l); }
+  for (const s of [-1, 1]) { const arm = new THREE.Group(); arm.position.set(s * 0.8, 1.5, 1.3); body.add(arm); bone(arm, new THREE.Vector3(0, 0, 0), new THREE.Vector3(s * 0.9, 0.2, 1.4), 0.2, 0.16, m); const cl = new THREE.Group(); cl.position.set(s * 0.9, 0.2, 1.4); arm.add(cl); part(SPH, m, 0, 0, 0.5, 0.45, 0.3, 0.7, cl); part(CONE, m, s * 0.2, 0, 1.2, 0.15, 0.8, 0.12, cl).rotation.x = Math.PI / 2; part(CONE, m, -s * 0.15, 0, 1.05, 0.12, 0.6, 0.1, cl).rotation.x = Math.PI / 2; M.legs.push(arm); }
+  let prev = body; M.tail = [];
+  for (let i = 0; i < 7; i++) { const s = new THREE.Group(); s.position.set(0, i ? 0.62 : 1.5, i ? 0 : -2.2); s.rotation.x = i ? -0.42 : -0.5; prev.add(s); part(SPH, m, 0, 0.3, 0, 0.36 - i * 0.025, 0.36, 0.36 - i * 0.025, s); prev = s; M.tail.push(s); }
+  part(CONE, sting, 0, 0.9, 0.2, 0.14, 0.8, 0.14, prev).rotation.x = 0.9; const hg = halo(B.acc, 2, 0.8); hg.position.set(0, 1, 0.3); prev.add(hg);
+}
 function makeBoss(B) {
   const g3 = new THREE.Group(), body = new THREE.Group(); g3.add(body);
   const M = { g: g3, body, legs: [], wings: [], kind: B.kind };
@@ -982,10 +1124,15 @@ function makeBoss(B) {
     Dd.root.scale.setScalar(sc); body.add(Dd.root); M.dragon = Dd;
     if (B.kind === 'hydra') addHydraHeads(Dd, Object.assign({}, ELEMENTS.frost, pal));
     if (B.kind === 'void') { const hg = halo('#8a3aff', 22, 0.35); hg.position.y = 4; body.add(hg); }
+    if (B.kind === 'skyserpent') { M.hover = true; M.hoverH = 9; M.flying = true; }
+    if (B.kind === 'leviathan') M.water = true;
   } else if (B.kind === 'roc' || B.kind === 'phoenix') makeBird(B, M, body);
   else if (B.kind === 'shroom') makeShroom(B, M, body);
   else if (B.kind === 'treant') makeTreant(B, M, body);
   else if (B.kind === 'golem' || B.kind === 'titan') makeGolem(B, M, body, B.kind === 'titan');
+  else if (B.kind === 'magma') makeMagma(B, M, body);
+  else if (B.kind === 'scorpion') makeScorpion(B, M, body);
+  else if (B.kind === 'moonwolf') { const W = makeWolf({ fur: '#c8d4e8', dark: '#3a4a6a', glow: '#9ad8ff', tails: 9 }); W.g.scale.setScalar(6); body.add(W.g); M.legs.push(...W.legs); M.wolf = W; const hg = halo('#9ad8ff', 16, 0.3); hg.position.y = 4; body.add(hg); }
   else {
     const m = mat(B.col, { roughness: 0.45, metalness: 0.2 }), a = mat(B.acc, { roughness: 0.4 }), eye = emi(B.acc, 3);
     if (B.kind === 'spider') {
@@ -1078,13 +1225,13 @@ const sfx = { swing: () => tone(500, 0.12, 'triangle', 0.04, 220), hit: () => to
 
 // ---------- Damage and statuses ----------
 // every creature has: x, z, hp, max, r (radius), status timers burn/slow/poison/stun
-const STATUS = { fire: 'burn', burn: 'burn', petal: 'burn', ice: 'slow', frost: 'slow', slow: 'slow', blizzard: 'slow', sand: 'slow', venom: 'poison', poison: 'poison', spore: 'poison', quake: 'stun', earth: 'stun', stun: 'stun', thorn: 'stun', root: 'root' };
+const STATUS = { fire: 'burn', burn: 'burn', petal: 'burn', ice: 'slow', frost: 'slow', slow: 'slow', blizzard: 'slow', sand: 'slow', venom: 'poison', poison: 'poison', spore: 'poison', quake: 'stun', earth: 'stun', stun: 'stun', thorn: 'stun', root: 'root', tide: 'slow', meteor: 'burn', cyclone: 'slow', sting: 'poison', howl: 'slow', acid: 'poison', radiance: 'burn' };
 function hurt(t, dmg, el) {
   if (t.dead || dmg <= 0) return;
   t.hp -= dmg; t.flash = 0.15; sparks(t.x, (t.yTop || 1.5) * 0.6 + (t.y || 0), t.z, el ? (MOVE_FX[el] || ELEMENTS[el]?.fx || '#ffffff') : '#ffffff', 6);
   const st = STATUS[el];
   if (st === 'burn') t.burn = 3; if (st === 'slow') t.slow = 3; if (st === 'poison') t.poison = 4; if (st === 'stun') t.stun = el === 'thorn' ? 0.4 : 0.8; if (st === 'root') t.stun = 1.5;
-  if (el === 'dark' || el === 'drain' || el === 'shadow' || el === 'void') P.hp = Math.min(P.max, P.hp + dmg * 0.25);
+  if (el === 'dark' || el === 'drain' || el === 'shadow' || el === 'void' || el === 'curse') P.hp = Math.min(P.max, P.hp + dmg * 0.25);
   if (el === 'wind' || el === 'knock') { const d = Math.hypot(t.x - P.x, t.z - P.z) || 1, k = t.B ? 0.6 : 3; t.x += ((t.x - P.x) / d) * k; t.z += ((t.z - P.z) / d) * k; }
   if (t.hp <= 0) kill(t);
 }
@@ -1120,6 +1267,14 @@ function signature(move, x, z, yaw, tx, tz, power, fromPlayer, ry, sc) {
   else if (move === 'crystal') { const d = Math.hypot(tx - x, tz - z) || 1; add({ k: 'lance', x, z, dx: (tx - x) / d, dz: (tz - z) / d, len: 40 + sc * 10, w: 1.8 + sc * 0.5, t: 0.9, delay: 0.45, dmg: power, el: 'crystal', reach: 60 }); }
   else if (move === 'thorn') { const d = Math.hypot(tx - x, tz - z) || 1, ux = (tx - x) / d, uz = (tz - z) / d; for (let k = 1; k <= 12; k++) add({ k: 'spike', x: x + ux * k * 3 * sc + rand(-0.6, 0.6), z: z + uz * k * 3 * sc + rand(-0.6, 0.6), t: 0.8, delay: k * 0.06, dmg: power * 0.45, el: 'thorn', reach: 5, big: 1.3 }); }
   else if (move === 'void') { add({ k: 'void', x: tx, z: tz, r: 7 + sc * 1.5, t: 2.6, pull: 2.2, dmg: power * 1.3 }); }
+  else if (move === 'tide') { const d = Math.hypot(tx - x, tz - z) || 1; add({ k: 'wave', x, z, dx: (tx - x) / d, dz: (tz - z) / d, s: 2 * sc, w: 10 + sc * 4, t: 3, speed: 15, dmg: power * 0.9, el: 'tide', reach: 8, hit: new Set() }); }
+  else if (move === 'meteor') { for (let k = 0; k < 6; k++) { const px = tx + rand(-9, 9), pz = tz + rand(-9, 9), dl = 0.4 + k * 0.22; if (!fromPlayer) fx.push({ k: 'telegraph', x: px, z: pz, r: 4.5, t: dl + 0.6, c, ry }); add({ k: 'meteor', x: px, z: pz, t: 0.6, t0: 0.6, delay: dl, dmg: power * 0.5, el: 'meteor' }); } }
+  else if (move === 'cyclone') { add({ k: 'vortex', x: x + fx_ * 3 * sc, z: z + fz_ * 3 * sc, vx: 0, vz: 0, home: true, r: 5 + sc * 1.5, t: 4.5, tick: 0, every: 0.4, dmg: power * 0.16, el: 'cyclone', reach: 40 }); }
+  else if (move === 'curse') { add({ k: 'curse', x: tx, z: tz, r: 5 + sc, t: 2.2, dmg: power * 1.1, tgt: fromPlayer ? nearest(tx, tz, 40) : null }); }
+  else if (move === 'sting') { for (const a of [-0.22, 0, 0.22]) { const ay = yaw + a; add({ k: 'orb', x: x + Math.sin(ay) * 2 * sc, y: y + 1.6 * sc, z: z + Math.cos(ay) * 2 * sc, vx: Math.sin(ay) * 32, vz: Math.cos(ay) * 32, t: 1.2, dmg: power * 0.5, el: 'sting' }); } }
+  else if (move === 'howl') { add({ k: 'ring', x, z, r: 0.5, t: 1.1 + sc * 0.2, speed: 18 + sc * 3, dmg: power * 0.7, el: 'howl', reach: 30, hit: new Set() }); }
+  else if (move === 'acid') { for (const a of [-0.35, 0.35]) { const ay = yaw + a, ax = Math.sin(ay), az = Math.cos(ay); stream(x + ax * 2 * sc, y + 1.4 * sc, z + az * 2 * sc, ax, 0.05, az, c, 50, 16 + sc * 4, 0.22, -1); for (let k = 1; k <= 4; k++) landAt(F, x + ax * k * 2.4 * sc, z + az * k * 2.4 * sc, 1.8 * sc, power * 0.3, 'acid', 6 * sc); add({ k: 'zone', x: x + ax * 7 * sc, z: z + az * 7 * sc, r: 3 + sc, t: 3, tick: 0.5, every: 0.5, dmg: power * 0.08, el: 'spore', reach: 6 }); } }
+  else if (move === 'radiance') { for (const a of [-0.3, 0, 0.3]) { const ay = yaw + a; add({ k: 'lance', x, z, dx: Math.sin(ay), dz: Math.cos(ay), len: 36 + sc * 8, w: 1.5 + sc * 0.4, t: 0.9, delay: 0.35 + Math.abs(a) * 0.5, dmg: power * 0.6, el: 'radiance', reach: 60 }); } }
 }
 function hurtPlayer(dmg, el) {
   if (P.inv > 0 || state !== 'play') return;
@@ -1142,7 +1297,7 @@ function updateFx(dt) {
       else if (!f.hit.has(P) && Math.abs(Math.hypot(P.x - f.x, P.z - f.z) - f.r) < 1.6 && playerAlt() < f.reach) { f.hit.add(P); hurtPlayer(f.dmg, f.el); } }
     else if (f.k === 'root') { if (!f.done) { f.done = true; for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU, px = f.x + Math.cos(a) * f.r * 0.6, pz = f.z + Math.sin(a) * f.r * 0.6, m = part(CONE, mat('#6a4a2a', { roughness: 0.9 }), px, gy(px, pz) + 1.5, pz, 0.35, 3, 0.35, scene); m.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); (f.ms = f.ms || []).push(m); } sparks(f.x, gy(f.x, f.z) + 0.5, f.z, f.c, 24, 1.2); landAt(f, f.x, f.z, f.r, f.dmg, 'root', 4); } }
     else if (f.k === 'zone' || f.k === 'vortex') {
-      if (f.k === 'vortex') { f.x += f.vx * dt; f.z += f.vz * dt; }
+      if (f.k === 'vortex') { if (f.home) { const tg = f.fromPlayer ? nearest(f.x, f.z, 60) : (P.riding ? D : P); if (tg) { const dx = tg.x - f.x, dz = tg.z - f.z, dd = Math.hypot(dx, dz) || 1; f.vx = lerp(f.vx, dx / dd * 9, dt * 2); f.vz = lerp(f.vz, dz / dd * 9, dt * 2); } } f.x += f.vx * dt; f.z += f.vz * dt; }
       const y = gy(f.x, f.z);
       for (let k = 0; k < (f.k === 'vortex' ? 10 : 6); k++) { const a = rand(0, TAU), rr = rand(0, f.r);
         if (f.el === 'blizzard') parts.push({ x: f.x + Math.cos(a) * rr, y: y + rand(6, 14), z: f.z + Math.sin(a) * rr, vx: rand(-1, 1), vy: -14, vz: rand(-1, 1), life: 0.8, max: 0.8, c: col(f.c), g: 0 });
@@ -1154,8 +1309,8 @@ function updateFx(dt) {
     else if (f.k === 'lance') {
       if (!f.m) { f.m = part(BOX, new THREE.MeshBasicMaterial({ color: col(f.c), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), f.x + f.dx * f.len / 2, gy(f.x, f.z) + 2.4 * f.sc, f.z + f.dz * f.len / 2, f.w, f.w, f.len, scene, true); f.m.rotation.y = Math.atan2(f.dx, f.dz);
         for (let k = 0; k < 60; k++) { const d = rand(0, f.len); parts.push({ x: f.x + f.dx * d, y: gy(f.x, f.z) + 2.4 * f.sc + rand(-1, 1), z: f.z + f.dz * d, vx: rand(-2, 2), vy: rand(-1, 3), vz: rand(-2, 2), life: 0.7, max: 0.7, c: col(f.c), g: 2 }); }
-        if (f.fromPlayer) { for (const e of enemies()) { const ex = e.x - f.x, ez = e.z - f.z, along = ex * f.dx + ez * f.dz, side = Math.abs(ex * f.dz - ez * f.dx); if (along > 0 && along < f.len && side < f.w + e.r) hurt(e, f.dmg, 'crystal'); } }
-        else { const ex = P.x - f.x, ez = P.z - f.z, along = ex * f.dx + ez * f.dz, side = Math.abs(ex * f.dz - ez * f.dx); if (along > 0 && along < f.len && side < f.w + 0.6 && playerAlt() < f.reach) hurtPlayer(f.dmg, 'crystal'); } }
+        if (f.fromPlayer) { for (const e of enemies()) { const ex = e.x - f.x, ez = e.z - f.z, along = ex * f.dx + ez * f.dz, side = Math.abs(ex * f.dz - ez * f.dx); if (along > 0 && along < f.len && side < f.w + e.r) hurt(e, f.dmg, f.el); } }
+        else { const ex = P.x - f.x, ez = P.z - f.z, along = ex * f.dx + ez * f.dz, side = Math.abs(ex * f.dz - ez * f.dx); if (along > 0 && along < f.len && side < f.w + 0.6 && playerAlt() < f.reach) hurtPlayer(f.dmg, f.el); } }
       f.m.material.opacity = Math.max(0, f.t / 0.9) * 0.85; f.m.scale.x = f.m.scale.y = f.w * (0.4 + f.t / 0.9);
     }
     else if (f.k === 'void') {
@@ -1166,6 +1321,24 @@ function updateFx(dt) {
         if (f.fromPlayer) { for (const e of enemies()) { const d = Math.hypot(f.x - e.x, f.z - e.z); if (d < f.r * 2 && d > 1 && !e.B) { e.x += (f.x - e.x) / d * 6 * dt; e.z += (f.z - e.z) / d * 6 * dt; } } }
         else { const d = Math.hypot(f.x - P.x, f.z - P.z); if (d < f.r * 2.2 && d > 0.5 && playerAlt() < 30) { const k = (P.riding ? 9 : 6.5) * dt; if (P.riding) { D.x += (f.x - P.x) / d * k; D.z += (f.z - P.z) / d * k; } else { P.x += (f.x - P.x) / d * k; P.z += (f.z - P.z) / d * k; } } }
       } else if (!f.done) { f.done = true; sparks(f.x, y, f.z, f.c, 70, 3.5); sparks(f.x, y, f.z, '#ffffff', 20, 2); landAt(f, f.x, f.z, f.r, f.dmg, 'void', 30); }
+    }
+    else if (f.k === 'wave') { // a wall of water sweeping forward
+      f.s += f.speed * dt; const cx = f.x + f.dx * f.s, cz = f.z + f.dz * f.s, px_ = -f.dz, pz_ = f.dx;
+      for (let k = 0; k < 16; k++) { const o = rand(-f.w / 2, f.w / 2), wx = cx + px_ * o, wz = cz + pz_ * o; parts.push({ x: wx, y: Math.max(gy(wx, wz), 0) + rand(0, 4), z: wz, vx: f.dx * 6, vy: rand(3, 8), vz: f.dz * 6, life: 0.6, max: 0.6, c: col(k % 3 ? f.c : '#ffffff'), g: 12 }); }
+      const hitTest = (ex, ez, er) => { const ax = ex - f.x, az = ez - f.z, along = ax * f.dx + az * f.dz, side = Math.abs(ax * px_ + az * pz_); return Math.abs(along - f.s) < 2.4 + er && side < f.w / 2 + er; };
+      if (f.fromPlayer) { for (const e of enemies()) if (!f.hit.has(e) && hitTest(e.x, e.z, e.r)) { f.hit.add(e); hurt(e, f.dmg, 'tide'); if (!e.B) { e.x += f.dx * 5; e.z += f.dz * 5; } } }
+      else if (!f.hit.has(P) && hitTest(P.x, P.z, 0.6) && playerAlt() < f.reach) { f.hit.add(P); hurtPlayer(f.dmg, 'tide'); const o = P.riding ? D : P; o.x += f.dx * 7; o.z += f.dz * 7; }
+    }
+    else if (f.k === 'meteor') { // a fireball falls from the sky
+      const k = 1 - Math.max(0, f.t) / f.t0, g0 = gy(f.x, f.z), bx = f.x + (1 - k) * 30, by = g0 + (1 - k) * 90, bz = f.z - (1 - k) * 20;
+      for (let q = 0; q < 5; q++) parts.push({ x: bx + rand(-0.6, 0.6), y: by + rand(-0.6, 0.6), z: bz + rand(-0.6, 0.6), vx: rand(-1, 1), vy: rand(0, 2), vz: rand(-1, 1), life: 0.5, max: 0.5, c: col(q % 2 ? f.c : '#ffd060'), g: 0 });
+      if (f.t <= 0 && !f.done) { f.done = true; sparks(f.x, g0 + 1, f.z, f.c, 40, 3); sparks(f.x, g0 + 1, f.z, '#3a2a20', 16, 2); landAt(f, f.x, f.z, 4.5, f.dmg, 'meteor', 6); }
+    }
+    else if (f.k === 'curse') { // a mark that follows its target, then bursts
+      const tg = f.fromPlayer ? (f.tgt && !f.tgt.dead ? f.tgt : null) : P; if (tg && f.t > 0.6) { f.x = tg.x; f.z = tg.z; }
+      const y0 = gy(f.x, f.z) + 0.3; if (!f.m) { f.m = part(geo('ring', () => { const r = new THREE.RingGeometry(0.85, 1, 48); r.rotateX(-Math.PI / 2); return r; }), new THREE.MeshBasicMaterial({ color: col(f.c), transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }), f.x, y0, f.z, f.r, 1, f.r, scene, true); }
+      f.m.position.set(f.x, y0, f.z); f.m.material.opacity = 0.5 + Math.sin(time * 24) * 0.3; if (Math.random() < 0.6) parts.push({ x: f.x + rand(-f.r, f.r) * 0.7, y: y0, z: f.z + rand(-f.r, f.r) * 0.7, vx: 0, vy: 3, vz: 0, life: 0.8, max: 0.8, c: col(f.c), g: 0 });
+      if (f.t <= 0.05 && !f.done) { f.done = true; sparks(f.x, y0 + 1, f.z, f.c, 60, 3); landAt(f, f.x, f.z, f.r, f.dmg, 'curse', 30); }
     }
     else if (f.k === 'telegraph' || f.k === 'tline') {
       if (!f.m) { const g3 = f.k === 'tline' ? geo('tl', () => { const p = new THREE.PlaneGeometry(1, 1); p.rotateX(-Math.PI / 2); p.translate(0, 0, 0.5); return p; }) : geo('ring', () => { const r = new THREE.RingGeometry(0.85, 1, 48); r.rotateX(-Math.PI / 2); return r; });
@@ -1183,7 +1356,7 @@ function updateFx(dt) {
 function placeAnimal(a, near) {
   for (let k = 0; k < 14; k++) {
     const ang = rand(0, TAU), r = near ? rand(25, 140) : rand(90, 300), x = P.x + Math.cos(ang) * r, z = P.z + Math.sin(ang) * r, h = H(x, z);
-    if (h < 1.5 || Math.hypot(x - VS[0], z - VS[1]) < 300) continue;
+    if (h < 1.5) continue; const rg = region(x, z); if (rg === 'volcano' || rg === 'lavafields') continue;
     a.x = x; a.z = z; a.y = h; a.home = [x, z]; return true;
   }
   return false;
@@ -1286,7 +1459,7 @@ function breathe(power, range) {
 let dtB = 0;
 function rideDragon(dt, mv) {
   const s = stageSize(), boost = keys.has('ShiftLeft') || keys.has('ShiftRight') || (TOUCH && stick.id !== null && mv.mag > 0.97 && P.flying);
-  const speed = (G.stage >= 4 ? 42 : G.stage === 3 ? 30 : 18) * TYPES[G.type].speed * (P.flying ? 2 : 1) * (boost ? 1.8 : 1);
+  const speed = (G.stage >= 4 ? 42 : G.stage === 3 ? 30 : 18) * TYPES[G.type].speed * (P.flying ? 2 * (1 + clamp(((D.alt || 0) - 60) / 220, 0, 1.6)) : 1) * (boost ? 1.8 : 1); D.kmh = Math.round(speed * 3.6);
   jumpP = false;
   const yaw0 = D.yaw; let fwd = 0;
   if (mv.mag > 0.1) { const diff = angDiff(Math.atan2(mv.x, mv.z), D.yaw); D.yaw += clamp(diff * dt * 4, -dt * 2.6, dt * 2.6); fwd = mv.mag * clamp(0.3 + 0.7 * Math.cos(diff), 0.15, 1); }
@@ -1362,10 +1535,12 @@ let wild = [];
 const WILD = [['peaks', 'classic', 'frost'], ['volcano', 'fiery', 'fire'], ['desert', 'amphiptere', 'wind'], ['crystal', 'twin', 'lightning'], ['jungle', 'feathered', 'poison'], ['blossom', 'lung', 'light'], ['canyon', 'sailback', 'earth']];
 function spawnWild() {
   for (const w of wild) scene.remove(w.D.root); wild = [];
-  WILD.forEach(([bio, type, el], i) => { const Dd = makeDragon(type, el, 3); Dd.root.scale.setScalar(3.4 + (i % 3) * 0.5); scene.add(Dd.root); const [cx, cz] = BIOMES[bio].at; wild.push({ D: Dd, cx: cx + 160, cz: cz - 120, r: 240 + i * 35, a: i * 1.3, sp: 24 + (i % 3) * 5, alt: 110 + (i % 4) * 35, dir: i % 2 ? 1 : -1, t: rand(0, 10) }); });
+  WILD.forEach(([bio, type, el], i) => { const Dd = makeDragon(type, el, 3); Dd.root.scale.setScalar(3.4 + (i % 3) * 0.5); scene.add(Dd.root); const w = { D: Dd, r: 240 + i * 35, a: i * 1.3, sp: 24 + (i % 3) * 5, alt: 110 + (i % 4) * 35, dir: i % 2 ? 1 : -1, t: rand(0, 10) }; placeWild(w, i); wild.push(w); });
 }
+function placeWild(w, i) { const a = (i === undefined ? rand(0, TAU) : i * 0.9), d = i === undefined ? rand(2500, 4500) : 900 + i * 420; w.cx = P.x + Math.cos(a) * d; w.cz = P.z + Math.sin(a) * d; w.base = undefined; }
 function updateWild(dt) {
   for (const w of wild) {
+    if (Math.hypot(w.cx - P.x, w.cz - P.z) > 6000) placeWild(w);
     w.a += (w.sp / w.r) * dt * w.dir; w.t += dt;
     const x = w.cx + Math.cos(w.a) * w.r, z = w.cz + Math.sin(w.a) * w.r;
     if (w.base === undefined) w.base = Math.max(H(w.cx, w.cz), 0) + w.alt;
@@ -1416,12 +1591,13 @@ function updateAnimals(dt) {
 }
 // ---------- Bosses: big, tough, and they hit hard. Every attack is warned by a glowing marker ----------
 let engaged = null;
-const AIR_MOVES = new Set(['storm', 'crystal', 'void', 'petal', 'blizzard', 'sand']);
+const AIR_MOVES = new Set(['storm', 'crystal', 'void', 'petal', 'blizzard', 'sand', 'meteor', 'cyclone', 'curse', 'radiance', 'howl', 'sting']);
 // what each signature move warns with: a circle where it will land, a line, or a ring around the boss
 function warn(b, move, tx, tz, yaw, t) {
   const c = MOVE_FX[move], sc = b.B.size, ry = b.y + 1;
-  if (['storm', 'root', 'blizzard', 'spore', 'void'].includes(move)) fx.push({ k: 'telegraph', x: tx, z: tz, r: move === 'storm' ? 6 : move === 'root' ? 3.4 + sc * 0.6 : 7 + sc * 2, t, c, ry });
-  else if (['quake', 'petal'].includes(move)) fx.push({ k: 'telegraph', x: b.x, z: b.z, r: 14 + sc * 6, t, c, ry });
+  if (['storm', 'root', 'blizzard', 'spore', 'void', 'meteor', 'curse'].includes(move)) fx.push({ k: 'telegraph', x: tx, z: tz, r: move === 'storm' ? 6 : move === 'root' ? 3.4 + sc * 0.6 : 7 + sc * 2, t, c, ry });
+  else if (move === 'tide') fx.push({ k: 'tline', x: b.x, z: b.z, yaw, len: 45, w: (10 + sc * 4) / 2, t, c, ry });
+  else if (['quake', 'petal', 'howl'].includes(move)) fx.push({ k: 'telegraph', x: b.x, z: b.z, r: 14 + sc * 6, t, c, ry });
   else if (move === 'ice') fx.push({ k: 'telegraph', x: b.x + Math.sin(yaw) * 6 * sc, z: b.z + Math.cos(yaw) * 6 * sc, r: 4 * sc, t, c, ry });
   else if (move !== 'shadow') fx.push({ k: 'tline', x: b.x, z: b.z, yaw, len: move === 'crystal' ? 40 + sc * 10 : move === 'thorn' ? 36 * sc : move === 'fire' ? 12 * sc : 30, w: move === 'fire' ? 2 * sc : 2.4, t, c, ry });
 }
@@ -1432,6 +1608,7 @@ function updateBosses(dt) {
     const dP = Math.hypot(P.x - b.x, P.z - b.z), M = b.m, B = b.B;
     if (dP > 1500) { M.g.visible = false; continue; } M.g.visible = true;
     tickStatus(b, dt); if (b.dead) continue;
+    if (dP < 700 && !G.found.includes(B.id)) { G.found.push(B.id); toast('Discovered: ' + B.name, 'You can fly back here from the island map (M)', 2.6); saveGame(); }
     const pY = P.riding ? D.y - D.alt : P.y, vert = Math.abs(pY - b.y);
     if (!b.awake && dP < 70 + b.r * 4 && vert < 120) { b.awake = true; sfx.roar(); toast(B.name, 'Signature move: ' + B.moveName + (B.tier > 1 ? ' · very dangerous' : ''), 2.6); }
     if (b.awake && (dP > 360 || vert > 200)) { b.awake = false; b.hp = b.max; b.enraged = false; b.q = []; }
@@ -1461,10 +1638,11 @@ function updateBosses(dt) {
         if (b.enraged) b.q.push({ t: warnT + 0.9, fn: () => { warn(b, move, P.x, P.z, Math.atan2(P.x - b.x, P.z - b.z), 0.6); const tx2 = P.x, tz2 = P.z, y2 = Math.atan2(P.x - b.x, P.z - b.z); b.q.push({ t: 0.6, fn: () => signature(move, b.x, b.z, y2, tx2, tz2, B.dmg * 1.4 * rage, false, b.y + 1, B.size) }); } });
       }
     }
-    b.y = Math.max(GY(b.x, b.z, B.y0), 0) + (M.hover ? 0.8 + Math.sin(time * 2) * 0.4 : 0);
+    b.y = M.water ? Math.max(H(b.x, b.z), -2) : Math.max(GY(b.x, b.z, B.y0), 0) + (M.hover ? (M.hoverH || 0.8) + Math.sin(time * 2) * 0.4 : 0);
     M.g.position.set(b.x, b.y, b.z); M.g.rotation.y = b.yaw;
     M.g.scale.setScalar(B.size * (b.flash > 0 ? 1.04 : 1));
-    if (M.dragon) { animDragon(M.dragon, { speed: b.awake && dP > b.r + 4 ? 0.8 : 0, fly: false, breath: b.q.length > 0 && b.cd > 3, t: time }, dt); if (dP < 400) dragonAura(M.dragon, B.el, M.dragon.fx, b.enraged ? 40 : 18, dt); }
+    if (M.tail) M.tail.forEach((s, i) => { s.rotation.y = Math.sin(time * 2 - i * 0.6) * 0.08; });
+    if (M.dragon) { animDragon(M.dragon, { speed: b.awake && dP > b.r + 4 ? 0.8 : 0, fly: !!M.flying, breath: b.q.length > 0 && b.cd > 3, t: time }, dt); if (dP < 400) dragonAura(M.dragon, B.el, M.dragon.fx, b.enraged ? 40 : 18, dt); }
     M.legs.forEach((l, i) => { l.rotation.x = Math.sin(time * (b.enraged ? 8 : 6) + i) * 0.3 * (b.awake ? 1 : 0.2); });
     M.wings.forEach((w) => { w.g.rotation.z = w.s * (Math.sin(time * (M.hover ? 4 : 3)) * (M.hover ? 0.45 : 0.3) - 0.1); });
     if (M.mats && b.enraged) M.mats.forEach((m) => { m.emissiveIntensity = (m.userData.ei ?? (m.userData.ei = m.emissiveIntensity)) * (1.3 + Math.sin(time * 8) * 0.3); });
@@ -1501,16 +1679,16 @@ function updateCamera(dt, snap) {
   sun.position.set(P.x - 60, P.y + 120, P.z + 40); sun.target.position.set(P.x, P.y, P.z); sun.target.updateMatrixWorld();
 }
 // ---------- HUD, minimap and the island map ----------
-// the map picture covers ISLAND * 2.3 metres; the minimap shows 900 m around you, turned so the way you face is up
-const MAPW = ISLAND * 2.3, MINI_R = 900;
+// the minimap shows 900 m around you, turned so the way you face is up
+const MINI_R = 900;
 function drawMap() {
-  const c = $('map'), x = c.getContext('2d'), W = 300, R = 150, k = R / MINI_R, n = mapBg.width, px = n / MAPW;
+  const c = $('map'), x = c.getContext('2d'), W = 300, R = 150, k = R / MINI_R;
   x.save(); x.clearRect(0, 0, W, W); x.beginPath(); x.arc(R, R, R - 2, 0, TAU); x.clip();
   x.fillStyle = '#2a6a98'; x.fillRect(0, 0, W, W);
   x.translate(R, R); x.rotate(camYaw + Math.PI); x.imageSmoothingEnabled = true;
-  x.drawImage(mapBg, (-MAPW / 2 - P.x) * k, (-MAPW / 2 - P.z) * k, MAPW * k, MAPW * k);
-  const dot = (wx, wz, r, f, stroke) => { const dx = (wx - P.x) * k, dz = (wz - P.z) * k; if (Math.hypot(dx, dz) > R + r) return; x.fillStyle = f; x.beginPath(); x.arc(dx, dz, r, 0, TAU); x.fill(); if (stroke) { x.strokeStyle = '#000'; x.lineWidth = 2.5; x.stroke(); } };
-  for (const b of bosses) if (!b.dead) dot(b.x, b.z, 8, b.B.acc, true);
+  if (LM.cv) x.drawImage(LM.cv, (LM.cx - LM.S / 2 - P.x) * k, (LM.cz - LM.S / 2 - P.z) * k, LM.S * k, LM.S * k);
+  const dot = (wx, wz, r, f, stroke) => { let dx = (wx - P.x) * k, dz = (wz - P.z) * k; const d = Math.hypot(dx, dz); if (d > R - r - 2) { if (!stroke) return; dx *= (R - r - 2) / d; dz *= (R - r - 2) / d; } x.fillStyle = f; x.beginPath(); x.arc(dx, dz, r, 0, TAU); x.fill(); if (stroke) { x.strokeStyle = '#000'; x.lineWidth = 2.5; x.stroke(); } };
+  for (const b of bosses) if (!b.dead && Math.hypot(b.x - P.x, b.z - P.z) < 6000) dot(b.x, b.z, 7, b.B.acc, true);
   dot(SKY.x, SKY.z, 6, '#b06aff', true); dot(0, 20, 5, '#ffd27a', true); dot(TEMPLE.x, TEMPLE.z, 7, '#ffd84a', true);
   dot(D.x, D.z, 5, ELEMENTS[G.el].fx, false);
   x.restore();
@@ -1518,23 +1696,37 @@ function drawMap() {
 }
 let mapOpen = false;
 function toggleMap() { if (state !== 'play' && !mapOpen) return; mapOpen = !mapOpen; $('bigmap').hidden = !mapOpen; if (mapOpen) drawBigMap(); }
+// places you can fly straight to: camp, the temple, and every boss lair you have found
+function waypoints() { const w = [{ name: 'Camp', x: 0, z: 34 }, { name: 'Dragon Temple', x: TEMPLE.x, z: TEMPLE.z + 90 }]; for (const b of bosses) if (G.found.includes(b.B.id) && !b.B.y0) { const a = Math.atan2(-b.home[0], -b.home[1]); w.push({ name: b.B.name, x: b.home[0] + Math.sin(a) * 260, z: b.home[1] + Math.cos(a) * 260, boss: b }); } return w; }
+const toMap = (W, wx, wz) => [(wx + MAPW / 2) * (W / MAPW), (wz + MAPW / 2) * (W / MAPW)];
 function drawBigMap() {
-  const c = $('bigmap'), x = c.getContext('2d'), W = c.width, k = W / MAPW, to = (wx, wz) => [(wx + MAPW / 2) * k, (wz + MAPW / 2) * k];
+  const c = $('bigmap'), x = c.getContext('2d'), W = c.width;
   x.fillStyle = '#1e5a86'; x.fillRect(0, 0, W, W); x.imageSmoothingEnabled = true; x.drawImage(mapBg, 0, 0, W, W);
-  x.font = '600 13px Inter, system-ui, sans-serif'; x.textAlign = 'center';
-  for (const key of BKEYS) { const [wx, wz] = BIOMES[key].at, [mx, my] = to(wx, wz); x.fillStyle = 'rgb(0 0 0/.55)'; x.fillText(BIOMES[key].name, mx + 1, my + 22); x.fillStyle = '#fff'; x.fillText(BIOMES[key].name, mx, my + 21); }
-  for (const b of bosses) { const [mx, my] = to(b.x, b.z); x.globalAlpha = b.dead ? 0.45 : 1; x.fillStyle = b.dead ? '#888' : b.B.acc; x.strokeStyle = '#000'; x.lineWidth = 2.5; x.beginPath(); x.arc(mx, my, b.B.tier === 3 ? 10 : 7, 0, TAU); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.font = '600 11px Inter, system-ui, sans-serif'; x.fillText(b.B.name + (b.dead ? ' ✓' : ''), mx, my - 12); x.globalAlpha = 1; }
-  const [hx, hy] = to(0, 20); x.fillStyle = '#ffd27a'; x.beginPath(); x.arc(hx, hy, 5, 0, TAU); x.fill(); x.fillStyle = '#fff'; x.fillText('Camp', hx, hy - 9);
-  const [sx, sy] = to(SKY.x, SKY.z); x.fillStyle = '#d8b0ff'; x.fillText('Sky island (fly up)', sx, sy + 26);
-  const [tx, ty] = to(TEMPLE.x, TEMPLE.z); x.fillStyle = '#ffd84a'; x.strokeStyle = '#000'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(tx, ty - 9); x.lineTo(tx + 8, ty + 6); x.lineTo(tx - 8, ty + 6); x.closePath(); x.fill(); x.stroke(); x.fillStyle = '#ffe9a0'; x.fillText('Dragon Temple', tx, ty + 20);
-  const [px, py] = to(P.x, P.z); x.save(); x.translate(px, py); x.rotate(Math.PI - P.yaw); x.fillStyle = '#fff'; x.strokeStyle = '#000'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -11); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fill(); x.stroke(); x.restore();
-  x.fillStyle = 'rgb(0 0 0/.55)'; x.fillRect(0, W - 26, W, 26); x.fillStyle = '#fff'; x.font = '13px Inter, system-ui, sans-serif'; x.fillText('Island map · 8 km across · M or tap to close', W / 2, W - 9);
+  x.textAlign = 'center';
+  for (const b of bosses) { const [mx, my] = toMap(W, b.x, b.z), found = G.found.includes(b.B.id); x.globalAlpha = b.dead ? 0.5 : 1; x.fillStyle = b.dead ? '#888' : b.B.acc; x.strokeStyle = found ? '#fff' : '#000'; x.lineWidth = found ? 3 : 2; x.beginPath(); x.arc(mx, my, b.B.tier >= 3 ? 8 : 6, 0, TAU); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.font = '600 10px Inter, system-ui, sans-serif'; x.fillText(b.B.name + (b.dead ? ' ✓' : ''), mx, my - 10); x.globalAlpha = 1; }
+  const [tx, ty] = toMap(W, TEMPLE.x, TEMPLE.z); x.fillStyle = '#ffd84a'; x.strokeStyle = '#000'; x.lineWidth = 2; x.beginPath(); x.moveTo(tx + 10, ty - 8); x.lineTo(tx + 17, ty + 4); x.lineTo(tx + 3, ty + 4); x.closePath(); x.fill(); x.stroke();
+  const [hx, hy] = toMap(W, 0, 20); x.fillStyle = '#ffd27a'; x.beginPath(); x.arc(hx - 8, hy + 4, 4, 0, TAU); x.fill();
+  const [px, py] = toMap(W, P.x, P.z); x.save(); x.translate(px, py); x.rotate(Math.PI - P.yaw); x.fillStyle = '#fff'; x.strokeStyle = '#000'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -10); x.lineTo(6, 7); x.lineTo(0, 3); x.lineTo(-6, 7); x.closePath(); x.fill(); x.stroke(); x.restore();
+  x.fillStyle = 'rgb(0 0 0/.6)'; x.fillRect(0, W - 44, W, 44); x.fillStyle = '#fff'; x.font = '13px Inter, system-ui, sans-serif';
+  x.fillText('Island map · 80 km across · white rings: lairs you have found', W / 2, W - 27); x.fillText('Tap a found lair, the camp (gold dot) or the temple to fly there · M to close', W / 2, W - 10);
 }
+// fly to a waypoint: you land a safe distance from it, with your dragon and wolf
+function travelTo(w, instant) {
+  if (!instant) { const fd = $('fade'); fd.textContent = 'Flying to ' + w.name + '…'; fd.hidden = false; fd.style.opacity = '1'; setTimeout(() => { travelTo(w, true); setTimeout(() => { fd.style.opacity = '0'; setTimeout(() => { fd.hidden = true; }, 400); }, 150); }, 60); return; }
+  P.riding = P.flying = false; ritual = null; P.x = w.x; P.z = w.z; for (let k = 0; k < 30 && H(P.x, P.z) < 1; k++) { P.x += (0 - P.x) * 0.05; P.z += (0 - P.z) * 0.05; }
+  P.y = GY(P.x, P.z, 0) + 0.5; P.vy = 0; D.x = P.x + 6; D.z = P.z + 4; D.y = H(D.x, D.z); D.alt = 0; WF.x = P.x - 3; WF.z = P.z + 2;
+  updateWorld(P.x, P.z, true); for (const w2 of wild) placeWild(w2); toast('You flew to ' + w.name, '', 2); saveGame();
+}
+$('bigmap').addEventListener('click', (e) => {
+  const c = $('bigmap'), r = c.getBoundingClientRect(), mx = (e.clientX - r.left) * c.width / r.width, my = (e.clientY - r.top) * c.height / r.height;
+  let best = null, bd = 26; for (const w of waypoints()) { const [wx, wy] = toMap(c.width, w.boss ? w.boss.home[0] : w.x, w.boss ? w.boss.home[1] : w.z), d = Math.hypot(wx - mx, wy - my); if (d < bd) { bd = d; best = w; } }
+  if (best) { toggleMap(); travelTo(best); } else toggleMap();
+});
 function renderMoves() { const box = $('moves'); box.innerHTML = ''; if (!G.moves.length) { const b = document.createElement('b'); b.textContent = 'Sword: plain steel'; box.append(b); return; } G.moves.forEach((m, i) => { const b = document.createElement('b'); b.textContent = BOSSES.find((B) => B.move === m).sword; if (i === G.move) b.className = 'on'; b.style.borderColor = i === G.move ? MOVE_FX[m] : ''; b.style.color = i === G.move ? MOVE_FX[m] : ''; box.append(b); }); }
 function hud(dt) {
   $('hpF').style.transform = 'scaleX(' + Math.max(0, P.hp / P.max) + ')'; $('hpT').textContent = Math.ceil(P.hp) + ' / ' + P.max;
   const st = STAGES[G.stage]; $('dgF').style.transform = 'scaleX(' + (G.stage >= 3 ? 1 : G.fed / MEAT_PER_STAGE) + ')'; $('dgT').textContent = st.name + (G.stage < 3 ? ' · ' + G.fed + ' / ' + MEAT_PER_STAGE + ' meat' : G.stage === 3 ? ' · next: the Dragon Temple' : ' · mastered');
-  const onSky = Math.hypot(P.x - SKY.x, P.z - SKY.z) < SKY.r && P.y > SKY.y - 5; $('stat').textContent = 'Level ' + G.lvl + ' · Meat ' + G.meat + ' · Bosses ' + G.beaten.length + ' / ' + BOSSES.length + ' · ' + (onSky ? 'Sky island' : BIOMES[region(P.x, P.z)].name) + (P.riding && P.flying ? ' · ' + Math.round(D.alt) + ' m up' : '');
+  const onSky = Math.hypot(P.x - SKY.x, P.z - SKY.z) < SKY.r && P.y > SKY.y - 5; $('stat').textContent = 'Level ' + G.lvl + ' · Meat ' + G.meat + ' · Bosses ' + G.beaten.length + ' / ' + BOSSES.length + ' · ' + (onSky ? 'Sky island' : BIOMES[region(P.x, P.z)].name) + (P.riding && P.flying ? ' · ' + Math.round(D.alt) + ' m up · ' + (D.kmh || 0) + ' km/h' : '');
   const bb = $('bossbar'); bb.hidden = !engaged; if (engaged) { $('bossName').textContent = engaged.B.name; $('bossF').style.transform = 'scaleX(' + Math.max(0, engaged.hp / engaged.max) + ')'; }
   toastT -= dt; if (toastT <= 0) $('toast').hidden = true;
   const near = Math.hypot(D.x - P.x, D.z - P.z) < 5 + stageSize() * 1.6;
@@ -1581,7 +1773,7 @@ function beginWorld(hatching) {
   P.x = G.x; P.z = G.z; P.y = H(P.x, P.z); P.vy = 0; P.max = maxHp(); P.hp = P.max; P.riding = P.flying = false; P.burn = P.poison = P.slow = P.rooted = 0;
   D.x = P.x + 3; D.z = P.z + 1; D.y = H(D.x, D.z); D.alt = 0; WF.x = P.x - 2; WF.z = P.z + 1;
   updateWorld(P.x, P.z, true);
-  ritual = null; rebuildDragon(); spawnCreatures(); spawnWild(); renderMoves();
+  G.found = G.found || []; ritual = null; rebuildDragon(); spawnCreatures(); spawnWild(); renderMoves();
   state = 'play'; showOnly(null); camYaw = Math.PI; updateCamera(0, true);
   if (hatching) { sparks(D.x, 1, D.z, ELEMENTS[G.el].fx, 80, 2); toast('Your ' + TYPES[G.type].name.toLowerCase() + ' hatched!', 'Hunt deer and boars for meat. 30 meat grows it to the next stage', 4); }
   else toast('Welcome back', STAGES[G.stage].name + ', level ' + G.lvl, 2);
@@ -1591,7 +1783,7 @@ function togglePause() { if (state === 'play') { state = 'pause'; $('pauseNote')
 $('newGame').addEventListener('click', () => { unlock(); state = 'maker'; showOnly('maker'); initPreview(); buildMaker(); });
 $('cont').addEventListener('click', () => { unlock(); beginWorld(false); });
 $('hatch').addEventListener('click', () => { G = fresh(pick.type, pick.el); beginWorld(true); });
-$('resume').addEventListener('click', togglePause); $('pb').addEventListener('click', togglePause); $('mb').addEventListener('click', toggleMap); $('bigmap').addEventListener('click', toggleMap);
+$('resume').addEventListener('click', togglePause); $('pb').addEventListener('click', togglePause); $('mb').addEventListener('click', toggleMap);
 $('restartAll').addEventListener('click', () => { state = 'maker'; showOnly('maker'); initPreview(); buildMaker(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
 buildIsland(); updateWorld(0, 20, true);
@@ -1609,7 +1801,7 @@ function frame(now) {
   if (state === 'maker') drawPreview(dt);
   requestAnimationFrame(frame);
 }
-window.__dr = { pv, pick, get state() { return state; }, P, D, get G() { return G; }, get bosses() { return bosses; }, get animals() { return animals; }, feed: () => feed(), setCam: (y, p) => { camYaw = y; if (p !== undefined) camPitch = p; manualT = 1e9; }, H, GY, region, updateWorld, get engaged() { return engaged; }, get fx() { return fx; }, toggleMap, get ritual() { return ritual; }, TEMPLE };
+window.__dr = { pv, pick, get state() { return state; }, P, D, get G() { return G; }, get bosses() { return bosses; }, get animals() { return animals; }, feed: () => feed(), setCam: (y, p) => { camYaw = y; if (p !== undefined) camPitch = p; manualT = 1e9; }, H, GY, region, updateWorld, get engaged() { return engaged; }, get fx() { return fx; }, toggleMap, get ritual() { return ritual; }, TEMPLE, travelTo, waypoints, BOSSES, LM };
 requestAnimationFrame(frame);
 }
 </script>
