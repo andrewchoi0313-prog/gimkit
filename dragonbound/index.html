@@ -273,57 +273,183 @@ function wingGeo() {
     const g3 = new THREE.ShapeGeometry(s); g3.rotateX(-Math.PI / 2); return g3;
   });
 }
-// a dragon in body units (about 3 long as a hatchling body), scaled by stage
+// ---------- Dragons: one smooth, continuous body lofted along a bending spine (neck, chest, long tail),
+// a sleek tapered head with slit eyes under a low brow, swept-back horns, slim digitigrade legs with
+// curved talons, and bat wings on finger bones ----------
+const EYES = { fire: '#ffcf3a', frost: '#bff6ff', lightning: '#fff36a', poison: '#d8ff5a', dark: '#ff3a5a', light: '#ffd34a', earth: '#ffb84a', wind: '#c8fff0' };
+const UPV = new THREE.Vector3(0, 1, 0), ZV = new THREE.Vector3(0, 0, 1);
+function bone(parent, a, b, r1, r2, m) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const g3 = new THREE.CylinderGeometry(r2, r1, len, 14); g3.translate(0, len / 2, 0);
+  const o = new THREE.Mesh(g3, m); o.position.copy(a); o.quaternion.setFromUnitVectors(UPV, d.normalize()); o.castShadow = true; parent.add(o); return o;
+}
+function curved(parent, x, y, z, len, r, bend, rx, ry, rz, m) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, ry, rz); parent.add(g);
+  let p = g; for (let i = 0; i < 3; i++) { const s = new THREE.Group(); s.position.y = i ? len / 3 : 0; s.rotation.x = i ? bend : 0; p.add(s); const c = part(CONE, m, 0, len / 6, 0, r * (1 - i * 0.3), len / 3 + 0.01, r * (1 - i * 0.3), s); c.position.y = len / 6; p = s; }
+  return g;
+}
+// ----- lofting: a tube of rings around a spine curve, with a radius profile and belly colouring -----
+function makeLoft(rings, sides) {
+  const g3 = new THREE.BufferGeometry(), idx = [];
+  for (let i = 0; i < rings - 1; i++) for (let j = 0; j < sides; j++) { const a = i * sides + j, b = i * sides + (j + 1) % sides, c = (i + 1) * sides + j, d = (i + 1) * sides + (j + 1) % sides; idx.push(a, c, b, b, c, d); }
+  g3.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rings * sides * 3), 3));
+  g3.setAttribute('color', new THREE.BufferAttribute(new Float32Array(rings * sides * 3), 3));
+  g3.setIndex(idx);
+  return { g: g3, rings, sides };
+}
+const _T = new THREE.Vector3(), _S = new THREE.Vector3(), _U = new THREE.Vector3(), _O = new THREE.Vector3();
+function fillLoft(L, pts, rad, sx, sy, cTop, cBelly, colored) {
+  const P = L.g.attributes.position.array, C = L.g.attributes.color.array, n = L.rings, m = L.sides;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    _T.subVectors(b, a).normalize(); _S.crossVectors(_T, UPV); if (_S.lengthSq() < 1e-6) _S.set(1, 0, 0); _S.normalize(); _U.crossVectors(_S, _T).normalize();
+    const r = rad(i / (n - 1));
+    for (let j = 0; j < m; j++) {
+      const ang = (j / m) * TAU, ca = Math.cos(ang), sa = Math.sin(ang), k = (i * m + j) * 3;
+      _O.copy(_S).multiplyScalar(ca * r * sx).addScaledVector(_U, sa * r * sy);
+      P[k] = p.x + _O.x; P[k + 1] = p.y + _O.y; P[k + 2] = p.z + _O.z;
+      if (colored) { const t = clamp((-sa - 0.15) / 0.45, 0, 1); C[k] = lerp(cTop.r, cBelly.r, t); C[k + 1] = lerp(cTop.g, cBelly.g, t); C[k + 2] = lerp(cTop.b, cBelly.b, t); }
+    }
+  }
+  L.g.attributes.position.needsUpdate = true; if (colored) L.g.attributes.color.needsUpdate = true;
+  L.g.computeVertexNormals();
+}
+// a radius profile from keys [[u, r], ...], smoothly interpolated
+const profile = (keys) => (u) => { for (let i = 1; i < keys.length; i++) if (u <= keys[i][0]) { const [u0, r0] = keys[i - 1], [u1, r1] = keys[i], t = (u - u0) / (u1 - u0 || 1); return lerp(r0, r1, t * t * (3 - 2 * t)); } return keys[keys.length - 1][1]; };
+// ----- the head: one smooth tapered shape for skull and snout, a slimmer jaw, and the details -----
+function buildHead(D, parent, E, T, el, lung) {
+  const { ivory, dark, acc } = D.mats, head = new THREE.Group(); parent.add(head);
+  const sk = makeLoft(18, 16), skPts = [], jw = makeLoft(14, 12), jwPts = [];
+  for (let i = 0; i < 18; i++) { const u = i / 17; skPts.push(new THREE.Vector3(0, 0.05 - u * 0.04, -0.12 + u * 0.72)); }
+  for (let i = 0; i < 14; i++) { const u = i / 13; jwPts.push(new THREE.Vector3(0, -0.05 - u * 0.02, -0.05 + u * 0.58)); }
+  const cS = col(E.c), cB = col(E.b);
+  fillLoft(sk, skPts, profile([[0, 0.02], [0.08, 0.13], [0.25, 0.165], [0.42, 0.14], [0.7, 0.085], [0.92, 0.05], [1, 0.01]]), 1, 0.72, cS, cS, true);
+  fillLoft(jw, jwPts, profile([[0, 0.02], [0.1, 0.1], [0.4, 0.085], [0.85, 0.04], [1, 0.008]]), 0.92, 0.5, cB, cB, true);
+  const m = D.mats.skin;
+  const skull = new THREE.Mesh(sk.g, m); skull.castShadow = true; head.add(skull);
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.03, 0.02); head.add(jaw); D.jaw = jaw;
+  const jm = new THREE.Mesh(jw.g, m); jm.castShadow = true; jaw.add(jm);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) part(CONE, ivory, s * (0.07 - i * 0.012), -0.04, 0.2 + i * 0.1, 0.01, 0.045, 0.01, head, true).rotation.x = Math.PI;
+    part(SPH, dark, s * 0.03, 0.04, 0.56, 0.014, 0.009, 0.02, head, true);
+    // slit eye under a low, sloping brow
+    const eye = part(SPH, emi(EYES[el] || '#ffcf3a', 3.2), s * 0.126, 0.06, 0.14, 0.04, 0.024, 0.055, head, true); eye.rotation.set(0, s * 0.5, s * -0.32);
+    part(BOX, mat('#050404'), 0.04, 0, 0, 0.12, 0.85, 0.22, eye, true);
+    const brow = part(SPH, D.mats.solid, s * 0.105, 0.1, 0.13, 0.05, 0.022, 0.1, head); brow.rotation.set(0.2, s * 0.3, s * -0.42);
+    curved(head, s * 0.13, -0.02, -0.06, 0.12, 0.012, 0.2, -1.75, 0, s * -0.55, acc);          // cheek frill
+    if (lung) { curved(head, s * 0.08, 0.13, -0.02, 0.36, 0.026, -0.3, -0.95, 0, s * 0.35, acc); curved(head, s * 0.06, 0.0, 0.5, 0.34, 0.008, -0.25, 1.35, s * 0.9, 0, acc); }
+    else { curved(head, s * 0.08, 0.1, -0.05, T.horns ? 0.44 : 0.36, T.horns ? 0.034 : 0.028, 0.25, -1.35, 0, s * 0.28, ivory); if (T.horns) curved(head, s * 0.12, 0.04, -0.03, 0.22, 0.022, 0.3, -1.6, 0, s * 0.85, ivory); }
+  }
+  if (T.horns) part(CONE, ivory, 0, 0.07, 0.44, 0.018, 0.07, 0.018, head, true).rotation.x = -0.45;
+  D.mouth = new THREE.Object3D(); D.mouth.position.set(0, -0.02, 0.6); head.add(D.mouth);
+  D.glow = halo(E.fx, 0.9, 0); D.mouth.add(D.glow);
+  return head;
+}
+// ----- slim legs: digitigrade hind legs and taloned forelegs -----
+function buildLeg(D, parent, x, y, z, side, front, k) {
+  const m = D.mats.solid, talon = D.mats.ivory, L = { s: side, front, base: new THREE.Vector3(x, y, z) };
+  const hip = new THREE.Group(); hip.position.set(x, y, z); parent.add(hip); L.g = hip;
+  if (!front) {
+    part(SPH, m, 0, -0.1 * k, 0.03 * k, 0.13 * k, 0.25 * k, 0.17 * k, hip);
+    bone(hip, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.3 * k, 0.1 * k), 0.1 * k, 0.07 * k, m);
+    const kn = new THREE.Group(); kn.position.set(0, -0.3 * k, 0.1 * k); hip.add(kn); L.kn = kn;
+    bone(kn, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.32 * k, -0.17 * k), 0.065 * k, 0.042 * k, m); part(SPH, m, 0, -0.08 * k, -0.03 * k, 0.065 * k, 0.12 * k, 0.07 * k, kn);
+    const an = new THREE.Group(); an.position.set(0, -0.32 * k, -0.17 * k); kn.add(an); L.an = an;
+    bone(an, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.27 * k, 0.07 * k), 0.042 * k, 0.034 * k, m);
+    const ft = new THREE.Group(); ft.position.set(0, -0.27 * k, 0.07 * k); an.add(ft); L.ft = ft;
+    for (const a of [-0.38, 0, 0.38]) { const t = new THREE.Group(); t.rotation.y = a; ft.add(t); bone(t, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.015 * k, 0.13 * k), 0.025 * k, 0.017 * k, m); curved(t, 0, -0.008 * k, 0.13 * k, 0.1 * k, 0.017 * k, 0.45, 1.2, 0, 0, talon); }
+    curved(ft, 0, 0, -0.02 * k, 0.07 * k, 0.015 * k, 0.4, -1.9, 0, 0, talon);
+  } else {
+    part(SPH, m, 0, -0.1 * k, 0, 0.1 * k, 0.18 * k, 0.12 * k, hip); bone(hip, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.38 * k, -0.07 * k), 0.085 * k, 0.055 * k, m);
+    const kn = new THREE.Group(); kn.position.set(0, -0.38 * k, -0.07 * k); hip.add(kn); L.kn = kn;
+    bone(kn, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.42 * k, 0.08 * k), 0.055 * k, 0.038 * k, m);
+    const ft = new THREE.Group(); ft.position.set(0, -0.42 * k, 0.08 * k); kn.add(ft); L.ft = ft;
+    for (const a of [-0.4, -0.13, 0.13, 0.4]) { const t = new THREE.Group(); t.rotation.y = a; ft.add(t); curved(t, 0, -0.01 * k, 0.05 * k, 0.09 * k, 0.015 * k, 0.5, 1.25, 0, 0, talon); }
+  }
+  D.legs.push(L);
+  return L;
+}
+function buildWing(D, side, E) {
+  const g3 = new THREE.Group(), m = D.mats.solid;
+  const S = new THREE.Vector3(0, 0, 0), Ep = new THREE.Vector3(0.75, 0.1, 0.25), W = new THREE.Vector3(1.45, 0.05, 0.05), F = [new THREE.Vector3(2.75, 0, 0.3), new THREE.Vector3(2.45, 0, -0.65), new THREE.Vector3(1.75, 0, -1.15)], B = new THREE.Vector3(0.25, 0, -1.05);
+  bone(g3, S, Ep, 0.05, 0.04, m); bone(g3, Ep, W, 0.04, 0.032, m); for (const f of F) bone(g3, W, f, 0.024, 0.008, m);
+  curved(g3, W.x, W.y + 0.02, W.z + 0.04, 0.14, 0.02, 0.5, 1.0, 0, -0.4, D.mats.ivory);
+  const shp = new THREE.Shape(); shp.moveTo(S.x, -S.z); shp.lineTo(Ep.x, -Ep.z); shp.lineTo(W.x, -W.z); shp.lineTo(F[0].x, -F[0].z);
+  const scallop = (a, b) => { const mx = (a.x + b.x) / 2 * 0.86 + W.x * 0.14, mz = (a.z + b.z) / 2 * 0.86 + W.z * 0.14; shp.quadraticCurveTo(mx, -mz, b.x, -b.z); };
+  scallop(F[0], F[1]); scallop(F[1], F[2]); scallop(F[2], B); shp.lineTo(S.x, -S.z);
+  const mg = new THREE.ShapeGeometry(shp, 12); mg.rotateX(-Math.PI / 2);
+  const mem = new THREE.Mesh(mg, mat(E.b, { side: THREE.DoubleSide, roughness: 0.65, transparent: true, opacity: 0.9, emissive: col(E.b), emissiveIntensity: 0.08 })); mem.castShadow = true; g3.add(mem);
+  g3.scale.set(side, 1, 1);
+  return g3;
+}
 function makeDragon(type, el) {
   const T = TYPES[type], E = ELEMENTS[el];
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const scale = mat(E.c, { roughness: 0.45, metalness: 0.15 }), belly = mat(E.b, { roughness: 0.6 }), acc = mat(E.a, { roughness: 0.35, metalness: 0.3 }), eye = emi(E.fx, 2.5), dark = mat('#1a1410', { roughness: 0.5 });
-  const D = { root, body, type, el, legs: [], segs: [], wings: [] };
+  const D = { root, body, type, el, legs: [], wings: [], spikes: [], lung: !!T.serpent,
+    mats: { skin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.18 }), solid: mat(E.c, { roughness: 0.38, metalness: 0.18 }), acc: mat(E.a, { roughness: 0.35, metalness: 0.3 }), ivory: mat('#efe6d0', { roughness: 0.3 }), dark: mat('#120c0a', { roughness: 0.4 }) } };
+  D.cTop = col(E.c); D.cBelly = col(E.b);
+  D.loft = makeLoft(T.serpent ? 72 : 56, 16);
+  const skin = new THREE.Mesh(D.loft.g, D.mats.skin); skin.castShadow = true; skin.receiveShadow = true; skin.frustumCulled = false; body.add(skin);
+  const thick = T.horns ? 1.12 : 1;
+  D.rad = T.serpent ? profile([[0, 0.015], [0.25, 0.12], [0.55, 0.24], [0.85, 0.26], [0.95, 0.22], [1, 0.17]])
+    : profile([[0, 0.014], [0.2, 0.06], [0.42, 0.15], [0.55, 0.3 * thick], [0.66, 0.36 * thick], [0.76, 0.37 * thick], [0.84, 0.22], [0.93, 0.15], [1, 0.13]]);
+  D.pts = []; for (let i = 0; i < D.loft.rings; i++) D.pts.push(new THREE.Vector3());
+  // spikes along the back, placed on the spine every frame
+  for (let i = 0; i < (T.serpent ? 18 : 14); i++) { const s = part(CONE, D.mats.acc, 0, 0, 0, 0.025, T.horns ? 0.16 : 0.11, 0.05, body, true); s.rotation.order = 'YXZ'; D.spikes.push({ m: s, u: T.serpent ? 0.2 + i * 0.045 : 0.28 + i * 0.048 }); }
+  D.tailTip = part(geo('tailFin', () => new THREE.OctahedronGeometry(1, 0)), D.mats.acc, 0, 0, 0, 0.13, 0.025, 0.24, body, true);
+  D.headMount = new THREE.Group(); body.add(D.headMount);
+  D.head = buildHead(D, D.headMount, E, T, el, T.serpent); D.head.scale.setScalar(T.serpent ? 1.55 : 1.35 * thick);
   if (T.serpent) {
-    // a long lung dragon: a chain of segments that ripples as it moves
-    for (let i = 0; i < 14; i++) { const s = new THREE.Group(); body.add(s); const r = 0.42 * (1 - i / 18); part(SPH, scale, 0, 0, 0, r, r, r * 1.3, s); part(SPH, belly, 0, -r * 0.45, 0, r * 0.8, r * 0.5, r * 1.1, s, true); if (i % 2 === 0) part(CONE, acc, 0, r * 0.95, 0, r * 0.25, r * 0.6, r * 0.25, s, true); D.segs.push(s); }
-    for (const i of [2, 9]) for (const sd of [-1, 1]) { const l = part(CYL, scale, sd * 0.3, -0.35, 0, 0.07, 0.45, 0.07, D.segs[i]); l.rotation.z = sd * 0.5; D.legs.push({ g: l, s: sd, front: i < 5 }); }
+    for (const u of [0.72, 0.4]) for (const sd of [-1, 1]) { const L = buildLeg(D, body, 0, 0, 0, sd, true, 0.7); L.u = u; }
   } else {
-    part(SPH, scale, 0, 0, 0, 0.62, 0.55, 1.05, body); part(SPH, belly, 0, -0.22, 0.05, 0.5, 0.38, 0.9, body, true);
-    for (let i = 0; i < 5; i++) part(CONE, acc, 0, 0.55 - i * 0.02, 0.6 - i * 0.32, 0.09, 0.28, 0.09, body, true);
-    // tail
-    let prev = body; const tail = [];
-    for (let i = 0; i < 6; i++) { const s = new THREE.Group(); s.position.set(0, i ? 0 : 0.05, i ? -0.42 : -0.95); prev.add(s); const r = 0.3 * (1 - i / 7); part(SPH, scale, 0, 0, -0.2, r, r * 0.9, 0.32, s); prev = s; tail.push(s); }
-    part(CONE, acc, 0, 0, -0.5, 0.18, 0.4, 0.05, prev, true).rotation.x = -Math.PI / 2; D.tail = tail;
-    // neck and head
-    const neck = new THREE.Group(); neck.position.set(0, 0.3, 0.85); body.add(neck); D.neck = neck;
-    part(SPH, scale, 0, 0.3, 0.2, 0.28, 0.45, 0.3, neck);
-    const head = new THREE.Group(); head.position.set(0, 0.72, 0.42); neck.add(head); D.head = head;
-    part(SPH, scale, 0, 0, 0, 0.32, 0.27, 0.42, head); part(SPH, belly, 0, -0.12, 0.28, 0.22, 0.12, 0.3, head, true);
-    part(SPH, scale, 0, -0.02, 0.4, 0.2, 0.16, 0.28, head);
-    for (const s of [-1, 1]) { part(SPH, eye, s * 0.2, 0.1, 0.18, 0.06, 0.05, 0.06, head, true); const hn = part(CONE, acc, s * 0.16, 0.24, -0.18, 0.06, 0.38, 0.06, head, true); hn.rotation.set(-0.9, 0, s * 0.25); if (T.horns) { const h2 = part(CONE, acc, s * 0.26, 0.12, -0.05, 0.05, 0.26, 0.05, head, true); h2.rotation.set(-0.6, 0, s * 0.9); } }
-    if (T.horns) { part(CONE, acc, 0, 0.12, 0.55, 0.05, 0.18, 0.05, head, true).rotation.x = 0.5; for (let i = 0; i < 3; i++) part(SPH, acc, 0, 0.5 - i * 0.05, 0.3 - i * 0.35, 0.3, 0.12, 0.22, body, true); }
-    // legs
-    const legPos = T.legs === 2 ? [[0.42, 0.75 - 0.95, -0.2]] : [[0.42, -0.25, 0.55], [0.42, -0.25, -0.5]];
-    for (const [lx, ly, lz] of legPos) for (const sd of [-1, 1]) { const hip = new THREE.Group(); hip.position.set(sd * lx, ly + 0.05, lz); body.add(hip); part(SPH, scale, 0, -0.1, 0, 0.18, 0.28, 0.2, hip); const kn = new THREE.Group(); kn.position.y = -0.35; hip.add(kn); part(CYL, scale, 0, -0.18, 0.05, 0.08, 0.36, 0.08, kn); part(SPH, dark, 0, -0.38, 0.12, 0.11, 0.06, 0.16, kn, true); D.legs.push({ g: hip, kn, s: sd, front: lz > 0 }); }
-    // wings
-    if (T.wings) for (const sd of [-1, 1]) { const w = new THREE.Group(); w.position.set(sd * 0.35, 0.4, T.legs === 2 ? 0.25 : 0.2); body.add(w); const m = new THREE.Mesh(wingGeo(), mat(E.a === '#ffffff' ? E.c : E.b, { side: THREE.DoubleSide, roughness: 0.6, transparent: true, opacity: 0.92 })); m.scale.set(sd, 1, 1); m.castShadow = true; w.add(m); const bone = part(CYL, scale, sd * 1.3, 0, -0.55, 0.045, 2.8, 0.045, w); bone.rotation.set(0, sd * 0.4, Math.PI / 2); D.wings.push({ g: w, s: sd }); }
+    for (const sd of [-1, 1]) buildLeg(D, body, sd * 0.2 * thick, 1.0, -0.28, sd, false, 1.12);
+    if (T.legs === 4) for (const sd of [-1, 1]) buildLeg(D, body, sd * 0.19 * thick, 0.88, 0.46, sd, true, 1.08);
+    if (T.wings) for (const sd of [-1, 1]) { const w = new THREE.Group(); w.position.set(sd * 0.16, 1.24, T.legs === 2 ? 0.42 : 0.32); body.add(w); w.add(buildWing(D, sd, E)); D.wings.push({ g: w, s: sd }); }
   }
-  D.mouth = new THREE.Object3D(); (D.head || D.segs[0]).add(D.mouth); D.mouth.position.set(0, 0, D.head ? 0.65 : 0.6);
-  D.glow = halo(E.fx, 1.2, 0); D.mouth.add(D.glow);
+  animDragon(D, { speed: 0, fly: false, breath: false, t: 0 }, 0);
   return D;
 }
-function animDragon(D, o, dt) {
-  // o: { speed, fly, flap, breath, t }
-  const t = o.t;
-  if (D.segs.length) {
-    D.segs.forEach((s, i) => { const ph = t * (o.fly ? 3 : 5) - i * 0.6, w = (o.speed > 0.2 || o.fly ? 0.35 : 0.12); s.position.set(Math.sin(ph) * w * (i / 6 + 0.2), Math.sin(ph * 0.5) * (o.fly ? 0.25 : 0.05) * i * 0.1 + 0.55, -i * 0.38 + 0.8); s.rotation.y = Math.cos(ph) * 0.3; });
-    D.legs.forEach((l) => { l.g.rotation.x = Math.sin(t * 8 + (l.front ? 0 : Math.PI) + (l.s > 0 ? 0 : Math.PI)) * 0.6 * Math.min(1, o.speed); });
+// the spine for this frame: a western dragon stands with its neck raised and a long, swaying tail; a lung dragon ripples
+const _curve = new THREE.CatmullRomCurve3([new THREE.Vector3(), new THREE.Vector3()]);
+function spine(D, o) {
+  const t = o.t, gait = Math.min(1, o.speed || 0), cps = [];
+  if (D.lung) {
+    const w = gait > 0.2 || o.fly ? 0.38 : 0.14;
+    for (let i = 0; i < 11; i++) { const k = 1 - i / 10, z = -3.2 + i * 0.47, lift = Math.max(0, (i - 6) / 4); cps.push(new THREE.Vector3(Math.sin(i * 0.95 - t * (gait > 0.2 ? 4 : 1.4)) * w * (0.3 + k * 0.7), 0.55 + lift * 0.7 + Math.sin(i * 0.8 - t * 1.2) * 0.12 + (o.fly ? Math.sin(i * 0.6 - t * 3) * 0.2 : 0), z)); }
   } else {
-    const gait = Math.min(1, o.speed);
-    D.body.position.y = 0.95 + Math.abs(Math.sin(t * 7)) * 0.06 * gait + (o.fly ? Math.sin(t * 3) * 0.08 : 0);
-    D.legs.forEach((l, i) => { const ph = t * 7 + (l.s > 0 ? 0 : Math.PI) + (l.front ? 0 : Math.PI / 2); l.g.rotation.x = o.fly ? 0.9 : Math.sin(ph) * 0.6 * gait; l.kn.rotation.x = o.fly ? -1.2 : Math.max(0, -Math.cos(ph)) * 0.8 * gait; });
-    if (D.tail) D.tail.forEach((s, i) => { s.rotation.y = Math.sin(t * 2.5 - i * 0.5) * 0.12 * (1 + gait); s.rotation.x = o.fly ? 0.05 : -0.05; });
-    if (D.neck) { D.neck.rotation.x = o.breath ? 0.25 : Math.sin(t * 1.8) * 0.05 + (o.fly ? 0.35 : 0); }
-    D.wings.forEach((w) => { const flap = o.fly ? Math.sin(t * (o.flap || 6)) * 0.7 : -0.9 + Math.sin(t * 1.5) * 0.05; w.g.rotation.z = w.s * flap; w.g.rotation.y = o.fly ? 0 : w.s * 0.9; });
+    const sw = (k) => Math.sin(t * 2.4 - k * 1.3) * (0.08 + gait * 0.08) * k * k, bob = Math.abs(Math.sin(t * 7)) * 0.04 * gait + (o.fly ? Math.sin(t * 3) * 0.06 : 0), wyv = TYPES[D.type].legs === 2 && !o.fly ? 0.12 : 0;
+    const neckUp = o.breath ? -0.12 : o.fly ? -0.25 : 0;
+    const base = [[0, 0.62, -3.25, 1], [0, 0.74, -2.45, 0.75], [0, 0.9, -1.55, 0.45], [0, 1.0, -0.8, 0.2], [0, 1.03, -0.3, 0], [0, 1.06 + wyv * 0.5, 0.45, 0], [0, 1.2 + wyv, 0.86, 0], [0, 1.5 + wyv + neckUp * 0.5, 1.12 + (o.fly ? 0.15 : 0), 0], [0, 1.74 + wyv + neckUp, 1.3 + (o.fly ? 0.3 : 0), 0]];
+    for (const [x, y, z, k] of base) cps.push(new THREE.Vector3(x + sw(k), y + bob + (k ? Math.sin(t * 1.7 - k) * 0.03 : 0), z));
   }
+  _curve.points = cps; _curve.needsUpdate = true;
+  return _curve;
+}
+function animDragon(D, o, dt) {
+  const t = o.t, gait = Math.min(1, o.speed || 0), c = spine(D, o), n = D.loft.rings;
+  const sp = c.getSpacedPoints(n - 1); for (let i = 0; i < n; i++) D.pts[i].copy(sp[i]);
+  fillLoft(D.loft, D.pts, D.rad, 0.86, 1, D.cTop, D.cBelly, !D.colored); D.colored = true;
+  const at = (u) => D.pts[Math.round(clamp(u, 0, 1) * (n - 1))];
+  // spikes, tail blade and head follow the spine
+  for (const s of D.spikes) { const p = at(s.u), q = at(s.u + 0.01); s.m.position.set(p.x, p.y + D.rad(s.u) * 0.95, p.z); s.m.rotation.set(-0.5, Math.atan2(q.x - p.x, q.z - p.z), 0); }
+  const tp = D.pts[0], tq = D.pts[2]; D.tailTip.position.copy(tp); D.tailTip.rotation.y = Math.atan2(tp.x - tq.x, tp.z - tq.z);
+  const hp = D.pts[n - 1], hq = D.pts[n - 3]; D.headMount.position.copy(hp);
+  _T.subVectors(hp, hq).normalize(); D.headMount.quaternion.setFromUnitVectors(ZV, _T); D.head.rotation.x = D.lung ? 0.25 : o.breath ? 0.55 : 0.85;
+  if (D.lung) {
+    D.legs.forEach((l) => { const p = at(l.u); l.g.position.set(p.x + l.s * 0.15, p.y - 0.06, p.z); l.g.rotation.x = Math.sin(t * 8 + (l.u > 0.5 ? 0 : Math.PI) + (l.s > 0 ? 0 : Math.PI)) * 0.6 * gait + (o.fly ? 0.9 : 0); l.g.rotation.z = l.s * 0.25; });
+  } else {
+    D.legs.forEach((l) => {
+      const ph = t * 7 + (l.s > 0 ? 0 : Math.PI) + (l.front ? Math.PI / 2 : 0), swing = Math.sin(ph) * 0.5 * gait, lift = Math.max(0, -Math.cos(ph)) * 0.7 * gait;
+      l.g.position.y = l.base.y + Math.abs(Math.sin(t * 7)) * 0.04 * gait + (o.fly ? Math.sin(t * 3) * 0.06 : 0);
+      if (o.fly) { l.g.rotation.x = l.front ? 0.7 : 0.9; l.kn.rotation.x = l.front ? -0.9 : 0.5; if (l.an) l.an.rotation.x = -0.4; if (l.ft) l.ft.rotation.x = 0.8; return; }
+      l.g.rotation.x = swing; l.kn.rotation.x = l.front ? -lift * 0.8 : lift; if (l.an) l.an.rotation.x = -lift * 0.9; if (l.ft) l.ft.rotation.x = -swing * 0.6;
+    });
+    D.wings.forEach((w) => { const k = 1 - Math.exp(-(dt || 1) * 4); w.open = lerp(w.open ?? (o.fly ? 1 : 0), o.fly ? 1 : 0, k); const f = 1 - w.open, flap = Math.sin(t * (o.flap || 6)) * 0.75 * w.open; w.g.rotation.order = 'YZX'; w.g.rotation.x = -f * 1.25; w.g.rotation.z = w.s * (flap + f * (0.28 + Math.sin(t * 1.5) * 0.03)); w.g.rotation.y = w.s * f * 1.45; w.g.scale.set(1 - f * 0.42, 1, 1 - f * 0.45); });
+  }
+  if (D.jaw) D.jaw.rotation.x = o.breath ? 0.45 : Math.max(0, Math.sin(t * 0.7)) * 0.04;
   D.glow.material.opacity = o.breath ? 0.9 : 0;
 }
+
 // the hero: a robed adventurer in the element's colour, with a sword
 function makeHero(el) {
   const E = ELEMENTS[el], g3 = new THREE.Group(), body = new THREE.Group(); g3.add(body);
@@ -364,6 +490,10 @@ function makeAnimal(kind) {
 }
 // bosses share a sturdy frame, with features for each kind
 function makeBoss(B) {
+  if (B.kind === 'drake' || B.kind === 'wyrm') {
+    const Dd = makeDragon(B.kind === 'drake' ? 'fiery' : 'lung', B.el), g3 = new THREE.Group(); Dd.root.scale.setScalar(B.kind === 'drake' ? 3.4 : 3.8); g3.add(Dd.root);
+    return { g: g3, body: Dd.body, dragon: Dd, legs: [], wings: [], mats: [] };
+  }
   const g3 = new THREE.Group(), body = new THREE.Group(); g3.add(body);
   const m = mat(B.col, { roughness: 0.45, metalness: 0.2 }), a = mat(B.acc, { roughness: 0.4 }), eye = emi(B.acc, 3), M = { g: g3, body, legs: [], wings: [] };
   if (B.kind === 'spider') {
@@ -652,14 +782,14 @@ function updateAnimals(dt) {
     if (dP > 160) { a.m.g.visible = false; continue; } a.m.g.visible = true;
     let sp = 0;
     if (a.kind === 'boar' && a.flee > 0) { a.aggro = 3; }
-    if (a.aggro > 0) { a.aggro -= dt; a.yaw = Math.atan2(P.x - a.x, P.z - a.z); sp = 5.5; if (dP < 1.6 && !P.riding) { hurtPlayer(8); a.aggro = 0; a.flee = 1.5; } }
-    else if (a.flee > 0 || dP < 9) { a.yaw = Math.atan2(a.x - P.x, a.z - P.z); sp = 8; }
-    else { if (Math.sin(a.t * 0.7) > 0.3) { sp = 1.4; a.yaw += Math.sin(a.t * 0.5) * dt; } }
+    if (a.aggro > 0) { a.aggro -= dt; a.yaw = Math.atan2(P.x - a.x, P.z - a.z); sp = 3.2; if (dP < 1.6 && !P.riding) { hurtPlayer(8); a.aggro = 0; a.flee = 1.5; } }
+    else if (a.flee > 0 || dP < 5.5) { a.yaw += angDiff(Math.atan2(a.x - P.x, a.z - P.z), a.yaw) * Math.min(1, dt * 4); sp = a.kind === 'deer' ? 4.2 : 3.4; }
+    else { if (Math.sin(a.t * 0.7) > 0.3) { sp = 0.8; a.yaw += Math.sin(a.t * 0.5) * dt * 0.6; } }
     if (a.slow > 0) sp *= 0.4; if (a.stun > 0) sp = 0;
     a.x += Math.sin(a.yaw) * sp * dt; a.z += Math.cos(a.yaw) * sp * dt; a.y = Math.max(H(a.x, a.z), 0.2);
     if (a.y < 0.8) { a.yaw += Math.PI; }
     a.m.g.position.set(a.x, a.y, a.z); a.m.g.rotation.y = a.yaw;
-    a.m.legs.forEach((l, i) => { l.rotation.x = Math.sin(a.t * 14 + (i % 2 ? Math.PI : 0)) * 0.6 * Math.min(1, sp / 4); });
+    a.legPh = (a.legPh || 0) + dt * sp * 3.2; a.m.legs.forEach((l, i) => { l.rotation.x = Math.sin(a.legPh + (i % 2 ? Math.PI : 0)) * 0.55 * Math.min(1, sp / 3); });
   }
 }
 let engaged = null;
@@ -685,6 +815,7 @@ function updateBosses(dt) {
     b.y = Math.max(H(b.x, b.z), 0.2) + (b.B.kind === 'wraith' ? 1 + Math.sin(time * 2) * 0.4 : 0);
     M.g.position.set(b.x, b.y, b.z); M.g.rotation.y = b.yaw;
     M.g.scale.setScalar(b.flash > 0 ? 1.06 : 1);
+    if (M.dragon) animDragon(M.dragon, { speed: b.awake && dP > b.r + 3 ? 0.8 : 0, fly: false, breath: b.awake && b.cd < 0.9, t: time }, dt);
     M.legs.forEach((l, i) => { l.rotation.x = Math.sin(time * 6 + i) * 0.3 * (b.awake ? 1 : 0.2); });
     M.wings.forEach((w) => { w.g.rotation.z = w.s * (Math.sin(time * 3) * 0.3 - 0.2); });
     if (M.tail) M.tail.forEach((s, i) => { s.rotation.y = Math.sin(time * 2 - i * 0.6) * 0.15; });
@@ -751,14 +882,14 @@ function initPreview() {
   try { pv.r = new THREE.WebGLRenderer({ canvas: $('pv'), antialias: true, alpha: true }); } catch (e) { pv.r = null; return; }
   pv.r.outputEncoding = THREE.sRGBEncoding; pv.r.toneMapping = THREE.ACESFilmicToneMapping; pv.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); pv.r.setSize(420, 420, false); pv.r.setClearColor(0, 0);
   const k = new THREE.DirectionalLight(0xfff0dd, 1.4); k.position.set(3, 5, 4); pv.scene.add(new THREE.HemisphereLight(0xffeedd, 0x2a2018, 0.8), k);
-  pv.cam.position.set(0, 2.4, 6.4); pv.cam.lookAt(0, 0.9, 0);
+  pv.cam.position.set(0, 3.6, 10.8); pv.cam.lookAt(0, 0.9, 0); pv.pivot = new THREE.Group(); pv.scene.add(pv.pivot);
   let px = null; const c = $('pv'); c.addEventListener('pointerdown', (e) => { px = e.clientX; c.setPointerCapture(e.pointerId); }); c.addEventListener('pointermove', (e) => { if (px !== null) { pv.yaw += (e.clientX - px) * 0.012; px = e.clientX; } }); c.addEventListener('pointerup', () => { px = null; });
 }
 function drawPreview(dt) {
   if (!pv.r) return;
   const key = pick.type + pick.el;
-  if (pv.key !== key) { if (pv.D) pv.scene.remove(pv.D.root); pv.D = makeDragon(pick.type, pick.el); pv.D.root.scale.setScalar(1.15); pv.scene.add(pv.D.root); pv.key = key; }
-  pv.D.root.rotation.y = pv.yaw + Math.sin(time * 0.5) * 0.4; animDragon(pv.D, { speed: 0, fly: false, breath: false, t: time }, dt);
+  if (pv.key !== key) { if (pv.D) pv.pivot.remove(pv.D.root); pv.D = makeDragon(pick.type, pick.el); pv.D.root.scale.setScalar(1.15); pv.D.root.position.z = 0.45; pv.pivot.add(pv.D.root); pv.key = key; }
+  pv.pivot.rotation.y = pv.yaw + Math.sin(time * 0.5) * 0.4; animDragon(pv.D, { speed: 0, fly: false, breath: false, t: time }, dt);
   pv.r.render(pv.scene, pv.cam);
 }
 function buildMaker() {
@@ -803,7 +934,7 @@ function frame(now) {
   if (state === 'maker') drawPreview(dt);
   requestAnimationFrame(frame);
 }
-window.__dr = { get state() { return state; }, P, D, get G() { return G; }, get bosses() { return bosses; }, get animals() { return animals; }, feed: () => feed() };
+window.__dr = { pv, pick, get state() { return state; }, P, D, get G() { return G; }, get bosses() { return bosses; }, get animals() { return animals; }, feed: () => feed() };
 requestAnimationFrame(frame);
 }
 </script>
